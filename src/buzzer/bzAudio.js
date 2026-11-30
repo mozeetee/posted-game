@@ -61,27 +61,28 @@ function blip(freqFrom, freqTo, start, dur, type = 'sine', peak = 0.3) {
   o.start(start); o.stop(start + dur + 0.02)
 }
 
-// Buzz-in: an electric game-buzzer — clearly audible, but with a gentler attack
-// and milder tremolo than a harsh raw buzzer so it's present without being jarring.
+// Buzz-in: a warm electric game-buzzer — clearly audible but softened so it's
+// present without being a jarring blast. Eased attack, roughly half the old
+// level, a warmer triangle tone pitched up a little, and a milder tremolo chop.
 export function playBuzz() {
   if (!enabled || !ensure()) return
   const t = ctx.currentTime
-  const dur = 0.42
+  const dur = 0.35
   const env = ctx.createGain()
   const rasp = ctx.createGain()
   env.connect(rasp); rasp.connect(master)
   env.gain.setValueAtTime(0.0001, t)
-  env.gain.exponentialRampToValueAtTime(0.62, t + 0.02)   // soft-ish attack, full level
-  env.gain.setValueAtTime(0.62, t + dur - 0.1)
+  env.gain.exponentialRampToValueAtTime(0.42, t + 0.06)   // eased attack, lower peak
+  env.gain.setValueAtTime(0.42, t + dur - 0.1)
   env.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-  rasp.gain.value = 0.72
+  rasp.gain.value = 0.55
   const lfo = ctx.createOscillator()
   const lfoDepth = ctx.createGain()
   lfo.type = 'square'; lfo.frequency.value = 24
-  lfoDepth.gain.value = 0.3                               // mild chop = buzzer, not jarring
+  lfoDepth.gain.value = 0.22                              // mild chop = buzzer, not jarring
   lfo.connect(lfoDepth); lfoDepth.connect(rasp.gain)
   lfo.start(t); lfo.stop(t + dur)
-  ;[{ f: 150, type: 'sawtooth' }, { f: 153, type: 'square' }].forEach(o => {
+  ;[{ f: 180, type: 'triangle' }, { f: 183, type: 'square' }].forEach(o => {
     const osc = ctx.createOscillator()
     osc.type = o.type; osc.frequency.value = o.f
     osc.connect(env); osc.start(t); osc.stop(t + dur)

@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useBuzzerGame, currentClue } from './useBuzzerGame'
-import { injectBuzzerCss, playerColor, playerName, money, teamColor, teamOf, bzTheme, useBzFont } from './bzShared'
+import { injectBuzzerCss, playerColor, playerName, money, teamColor, teamOf, bzTheme, useBzFont, buzzHaptic } from './bzShared'
 import { MiniBoard } from './BuzzerHost'
 import { BZ, PLAYER_COLORS } from './board'
 
@@ -15,6 +15,17 @@ export default function BuzzerPlayer({ gameId }) {
   const { config, state, players, notFound, actions } = useBuzzerGame({
     gameId, role: 'player', playerId: me?.player_id, playerKey: me?.player_key,
   })
+
+  // A soft haptic on every phone the moment someone buzzes in — fired on the
+  // transition into the 'buzzed' phase (a ref tracks the previous phase so a
+  // re-render on the same phase won't re-buzz). Works on Android; iPhones stay
+  // still (no Vibration API), which is fine.
+  const prevPhaseRef = useRef(null)
+  useEffect(() => {
+    const prev = prevPhaseRef.current
+    if (state?.phase === 'buzzed' && prev !== 'buzzed') buzzHaptic()
+    prevPhaseRef.current = state?.phase
+  }, [state?.phase])
 
   // The lockout ends at a wall-clock time (open_at), not on a state change, so
   // schedule a re-render for that moment — otherwise the buzzer stays "Get
