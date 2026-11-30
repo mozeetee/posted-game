@@ -21,6 +21,19 @@ export function useBzFont(font) {
   useEffect(() => { if (font && font !== 'Fredoka') ensureGoogleFont(`'${font}', sans-serif`) }, [font])
 }
 
+// A soft haptic tap when someone buzzes in, so every phone in the room feels
+// the buzz, not just the one that pressed it. One brief 30ms pulse — a nudge,
+// not a long rattle. Supported on Android Chrome; iOS Safari has no Vibration
+// API, so iPhones simply stay still here (nothing breaks). Wrapped in try/catch
+// because some browsers throw if the page hasn't been interacted with yet.
+export function buzzHaptic() {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(30)
+    }
+  } catch { /* vibration unavailable or blocked — no-op */ }
+}
+
 // Money formatting with a thin space so big numbers stay readable.
 export const money = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US')
 

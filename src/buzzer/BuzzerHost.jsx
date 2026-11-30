@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useBuzzerGame, currentClue } from './useBuzzerGame'
-import { injectBuzzerCss, Scoreboard, playerColor, playerName, money, teamStandings, bzTheme, useBzFont } from './bzShared'
+import { injectBuzzerCss, Scoreboard, playerColor, playerName, money, teamStandings, bzTheme, useBzFont, buzzHaptic } from './bzShared'
 import { BZ, PLAYER_COLORS } from './board'
 import { enableAudio, disableAudio, playBuzz, playDailyDouble, playTransition } from './bzAudio'
 
@@ -24,12 +24,16 @@ export default function BuzzerHost({ gameId, hostKey }) {
   // tracks the previous phase so a re-render on the same phase won't replay):
   // a swell when a clue is shown, the buzz-in, and the Daily Double reveal.
   useEffect(() => {
+    const prev = prevPhaseRef.current
+    const buzzedNow = phase === 'buzzed' && prev !== 'buzzed'
     if (soundOn) {
-      const prev = prevPhaseRef.current
       if (phase === 'reading' && prev !== 'reading') playTransition()
-      else if (phase === 'buzzed' && prev !== 'buzzed') playBuzz()
+      else if (buzzedNow) playBuzz()
       else if (ddPhases.includes(phase) && !ddPhases.includes(prev)) playDailyDouble()
     }
+    // The haptic fires on every buzz-in regardless of the sound toggle, so the
+    // host feels the buzz even with sound off.
+    if (buzzedNow) buzzHaptic()
     prevPhaseRef.current = phase
   }, [phase, soundOn])
 
