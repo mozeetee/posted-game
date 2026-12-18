@@ -937,12 +937,20 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
               <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>Making a quiz about someone else (a bride, a birthday friend)? Send them a survey. Making one about yourself, like a holiday card or "how well do you know me?" Just fill in your own answers.</div>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button style={{ ...s.revealModeBtn, ...(!isSelf ? s.revealModeBtnOn : {}) }} onClick={() => setCurrentGame(g => ({ ...g, honoree: 'other' }))}>💌 Someone else</button>
-                <button style={{ ...s.revealModeBtn, ...(isSelf ? s.revealModeBtnOn : {}) }} onClick={() => setCurrentGame(g => ({ ...g, honoree: 'self' }))}>🙋 It's me (or us)</button>
+                <button style={{ ...s.revealModeBtn, ...(isSelf ? s.revealModeBtnOn : {}) }} onClick={() => setCurrentGame(g => ({ ...g, honoree: 'self', playMode: 'anytime' }))}>🙋 It's me (or us)</button>
               </div>
             </div>
             <div style={{ marginBottom: 20 }}>
               <label style={s.label}>{isSelf ? 'YOUR NAME (OR NAMES)' : "GUEST OF HONOR'S NAME"}</label>
               <input style={s.input} placeholder={isSelf ? 'e.g. Maya & Noah' : 'e.g. Sarah'} value={currentGame.brideName || ''} onChange={e => setCurrentGame(g => ({ ...g, brideName: e.target.value }))} />
+            </div>
+            <div style={{ marginBottom: 20 }}>
+              <label style={s.label}>HOW WILL PEOPLE PLAY?</label>
+              <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>{currentGame.playMode === 'anytime' ? 'No host needed. Text or post the link, and anyone who opens it takes the quiz on their own, whenever they like, then sees how they rank. Perfect for a virtual holiday card.' : 'Everyone plays together at a party while you run it from this dashboard, moving through the questions as a group.'}</div>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button style={{ ...s.revealModeBtn, ...(currentGame.playMode !== 'anytime' ? s.revealModeBtnOn : {}) }} onClick={() => setPlayMode('live')}>🎉 Live, with a host</button>
+                <button style={{ ...s.revealModeBtn, ...(currentGame.playMode === 'anytime' ? s.revealModeBtnOn : {}) }} onClick={() => setPlayMode('anytime')}>💌 On their own, no host</button>
+              </div>
             </div>
 
             {!isSelf && <>
@@ -1255,10 +1263,10 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
             </div>
             <div style={{ marginBottom: 8 }}>
               <label style={s.label}>HOW PEOPLE PLAY</label>
-              <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>Live is a party: you start the game and move everyone through the questions together. Play anytime is for sharing a link (a group chat, Instagram, a holiday card): each person plays at their own pace whenever they open it, sees the answers as they go, and lands on a leaderboard that keeps filling in as more friends play.</div>
+              <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>Live is a party: you host, start the game, and move everyone through the questions together. No host is for sending a link (a text, a group chat, Instagram, a holiday card): whoever opens it takes the quiz on their own, sees the answers as they go, and lands on a leaderboard that fills in as more people play.</div>
               <div style={{ display: 'flex', gap: 10 }}>
-                <button style={{ ...s.revealModeBtn, ...(currentGame.playMode !== 'anytime' ? s.revealModeBtnOn : {}) }} onClick={() => setPlayMode('live')}>🎉 Live together</button>
-                <button style={{ ...s.revealModeBtn, ...(currentGame.playMode === 'anytime' ? s.revealModeBtnOn : {}) }} onClick={() => setPlayMode('anytime')}>💌 Play anytime</button>
+                <button style={{ ...s.revealModeBtn, ...(currentGame.playMode !== 'anytime' ? s.revealModeBtnOn : {}) }} onClick={() => setPlayMode('live')}>🎉 Live, with a host</button>
+                <button style={{ ...s.revealModeBtn, ...(currentGame.playMode === 'anytime' ? s.revealModeBtnOn : {}) }} onClick={() => setPlayMode('anytime')}>💌 On their own, no host</button>
               </div>
             </div>
             {currentGame.playMode === 'anytime' && (
@@ -1509,8 +1517,8 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
           )}
           {currentGame.playMode === 'anytime' ? (
             <div style={{ ...s.shareBox, borderColor: withAlpha(c.success, 0.3) }}>
-              <div style={{ fontSize: 10, letterSpacing: 2, color: c.success, marginBottom: 6 }}>💌 PLAY ANYTIME IS ON</div>
-              <div style={{ fontSize: 13, color: c.textMuted, lineHeight: 1.55 }}>No need to start anything. Share the link above and friends play at their own pace whenever they open it. The scoreboard below fills in as people finish.</div>
+              <div style={{ fontSize: 10, letterSpacing: 2, color: c.success, marginBottom: 6 }}>💌 NO HOST NEEDED</div>
+              <div style={{ fontSize: 13, color: c.textMuted, lineHeight: 1.55 }}>No need to start anything. Text or post the link above, and anyone who opens it takes the quiz on their own. The scoreboard below fills in as people play.</div>
               <div style={{ fontSize: 13, fontWeight: 700, color: c.text, marginTop: 10 }}>{livePlayers.length} {livePlayers.length === 1 ? 'person has' : 'people have'} played so far</div>
               {livePlayers.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
