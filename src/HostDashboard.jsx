@@ -895,6 +895,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
   if (screen === 'create') {
     const theme = getTheme(currentGame)
     const isBride = currentGame.edition === 'bride'
+    const isSelf = isBride && currentGame.honoree === 'self'
     // Social Media edition: an optional "Collect" tab where the host texts a
     // survey link and guests submit their own posts (the host can still build
     // every question by hand in the Questions tab — both options stay available).
@@ -920,7 +921,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
         </div>
         <div style={s.tabs}>
           {(isBride ? ['survey', 'questions', 'customize', 'preview'] : hasGuestSurvey ? ['questions', 'collect', 'customize', 'preview'] : ['questions', 'customize', 'preview']).map(t => {
-            const label = t === 'survey' ? 'SURVEY' : t === 'collect' ? 'COLLECT' : (t === 'questions' && isBride) ? 'BUILD TRIVIA' : t.toUpperCase()
+            const label = t === 'survey' ? (isSelf ? 'QUESTIONS' : 'SURVEY') : t === 'collect' ? 'COLLECT' : (t === 'questions' && isBride) ? 'BUILD TRIVIA' : t.toUpperCase()
             return <button key={t} style={{ ...s.tab, ...(activeTab === t ? s.tabOn : {}) }} onClick={() => setActiveTab(t)}>{label}</button>
           })}
         </div>
@@ -932,10 +933,19 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
               <input style={s.input} placeholder="e.g. Sarah's Bridal Shower 🎉" value={gameTitle} onChange={e => setGameTitle(e.target.value)} />
             </div>
             <div style={{ marginBottom: 20 }}>
-              <label style={s.label}>GUEST OF HONOR'S NAME</label>
-              <input style={s.input} placeholder="e.g. Sarah" value={currentGame.brideName || ''} onChange={e => setCurrentGame(g => ({ ...g, brideName: e.target.value }))} />
+              <label style={s.label}>WHO'S THE GUEST OF HONOR?</label>
+              <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>Making a quiz about someone else (a bride, a birthday friend)? Send them a survey. Making one about yourself, like a holiday card or "how well do you know me?" Just fill in your own answers.</div>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button style={{ ...s.revealModeBtn, ...(!isSelf ? s.revealModeBtnOn : {}) }} onClick={() => setCurrentGame(g => ({ ...g, honoree: 'other' }))}>💌 Someone else</button>
+                <button style={{ ...s.revealModeBtn, ...(isSelf ? s.revealModeBtnOn : {}) }} onClick={() => setCurrentGame(g => ({ ...g, honoree: 'self' }))}>🙋 It's me (or us)</button>
+              </div>
+            </div>
+            <div style={{ marginBottom: 20 }}>
+              <label style={s.label}>{isSelf ? 'YOUR NAME (OR NAMES)' : "GUEST OF HONOR'S NAME"}</label>
+              <input style={s.input} placeholder={isSelf ? 'e.g. Maya & Noah' : 'e.g. Sarah'} value={currentGame.brideName || ''} onChange={e => setCurrentGame(g => ({ ...g, brideName: e.target.value }))} />
             </div>
 
+            {!isSelf && <>
             <div style={{ ...s.shareBox, borderColor: withAlpha(c.success, 0.3) }}>
               <div style={{ fontSize: 10, letterSpacing: 2, color: c.success, marginBottom: 6 }}>💌 STEP 1 — SEND THEM THE SURVEY</div>
               <div style={{ fontSize: 11, color: c.textFaint, marginBottom: 10, lineHeight: 1.5 }}>Tweak the questions below first if you like, then send this private link to your guest of honor. They fill in their real answers, and the guesses come later.</div>
@@ -959,9 +969,10 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
               )}
             </div>
 
+            </>}
             <div style={s.section}>
-              <h2 style={s.sectionTitle}>SURVEY QUESTIONS ({currentGame.questions.length})</h2>
-              <div style={{ fontSize: 11, color: c.textFaint, marginBottom: 16, lineHeight: 1.5 }}>These are what your guest of honor answers. Reword, remove, or add your own. Rounds just group them into sections.</div>
+              <h2 style={s.sectionTitle}>{isSelf ? 'YOUR QUESTIONS' : 'SURVEY QUESTIONS'} ({currentGame.questions.length})</h2>
+              <div style={{ fontSize: 11, color: c.textFaint, marginBottom: 16, lineHeight: 1.5 }}>{isSelf ? "Pick the questions people will guess. Reword, remove, or add your own, then fill in your real answers (and some wrong ones) in Build Trivia. Rounds just group them into sections." : 'These are what your guest of honor answers. Reword, remove, or add your own. Rounds just group them into sections.'}</div>
               {currentGame.questions.map((q, i) => (
                 <div key={q.id} style={s.qRow}>
                   <div style={s.qNum}>{q.round ? q.round : `Q${i + 1}`}</div>
@@ -981,7 +992,9 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
               </div>
               <div style={{ fontSize: 11, color: c.textFaint, marginTop: 8, lineHeight: 1.5 }}>Skipping the Christmas cards this year? The holiday pack turns this into a year-in-review quiz about you (trips, the dogs, Christmas at your house, who's more likely to…). Pair it with the Cozy Christmas look in Customize, and add photos in Build Trivia.</div>
             </div>
-            <button style={{ ...s.bigBtn, opacity: (!gameTitle.trim()) ? 0.4 : 1, marginTop: 24 }} onClick={goToManage} disabled={!gameTitle.trim()}>Go to Share &amp; Manage →</button>
+            {isSelf
+              ? <button style={{ ...s.bigBtn, marginTop: 24 }} onClick={() => setActiveTab('questions')}>Next: fill in your answers →</button>
+              : <button style={{ ...s.bigBtn, opacity: (!gameTitle.trim()) ? 0.4 : 1, marginTop: 24 }} onClick={goToManage} disabled={!gameTitle.trim()}>Go to Share &amp; Manage →</button>}
           </>
         )}
 
@@ -992,7 +1005,12 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
               <div style={{ fontSize: 12, color: c.textFaint, marginBottom: 16, lineHeight: 1.55 }}>
                 Mark the correct answer with the ○ button, then fill in believable <strong>wrong</strong> answers. Edit any answer's wording (e.g. change "I" to "they"), drag the order with ▲▼ or tap <strong>Shuffle</strong> so the right answer isn't always first. Only need 2 or 3 options? Just leave the extra answers blank or remove them with ✕. Filling it out together with your guest of honor in person? Just type their answers here.
               </div>
-              {!surveyStatus.submitted && currentGame.questions.every(q => !q.brideAnswer) && (
+              {isSelf && (
+                <div style={{ fontSize: 12, color: c.accent, background: withAlpha(c.accent, 0.07), border: `1px solid ${withAlpha(c.accent, 0.2)}`, borderRadius: 6, padding: '12px 14px', marginBottom: 16 }}>
+                  Type your real answer to each question and tap ○ to mark it correct, then add a few believable wrong answers to keep everyone guessing.
+                </div>
+              )}
+              {!isSelf && !surveyStatus.submitted && currentGame.questions.every(q => !q.brideAnswer) && (
                 <div style={{ fontSize: 12, color: c.accent, background: withAlpha(c.accent, 0.07), border: `1px solid ${withAlpha(c.accent, 0.2)}`, borderRadius: 6, padding: '12px 14px', marginBottom: 16 }}>
                   Your guest of honor hasn't submitted their survey yet, but you can fill their answers in right here (great for doing it together in person), or send them the link from the <strong>Survey</strong> tab.
                 </div>
@@ -1373,6 +1391,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
 
   if (screen === 'manage' && currentGame) {
     const isBride = currentGame.edition === 'bride'
+    const isSelf = isBride && currentGame.honoree === 'self'
     const hasGuestSurvey = !isBride && getEditionConfig(currentGame.edition).hasGuestSurvey
     const scores = computeScores()
     const personStats = isBride ? [] : computePersonStats(currentGame)
@@ -1418,7 +1437,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
               </div>
             )}
           </div>
-          {isBride && (
+          {isBride && !isSelf && (
             <div style={{ ...s.shareBox, borderColor: withAlpha(surveyStatus.submitted ? c.success : c.accent, 0.3) }}>
               <div style={{ fontSize: 10, letterSpacing: 2, color: surveyStatus.submitted ? c.success : c.accent, marginBottom: 6 }}>💌 SURVEY</div>
               {surveyStatus.submitted ? (
@@ -1455,7 +1474,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
             </div>
           </div>}
           <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-            {isBride && <button style={s.editBtn} onClick={() => { setGameTitle(currentGame.title); setActiveTab('survey'); setScreen('create') }}>💌 Survey</button>}
+            {isBride && <button style={s.editBtn} onClick={() => { setGameTitle(currentGame.title); setActiveTab('survey'); setScreen('create') }}>{isSelf ? '📝 Questions' : '💌 Survey'}</button>}
             {hasGuestSurvey && <button style={s.editBtn} onClick={() => { setGameTitle(currentGame.title); setActiveTab('collect'); setScreen('create') }}>📣 Collect</button>}
             <button style={s.editBtn} onClick={() => { setGameTitle(currentGame.title); setActiveTab('questions'); setScreen('create') }}>✎ {isBride ? 'Build Trivia' : 'Edit Questions'}</button>
             <button style={s.editBtn} onClick={() => { setGameTitle(currentGame.title); setActiveTab('customize'); setScreen('create') }}>🎨 Customize Theme</button>
