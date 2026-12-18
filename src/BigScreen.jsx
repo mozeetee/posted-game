@@ -189,6 +189,7 @@ export default function BigScreen({ gameId }) {
               )
             })}
           </div>
+          {revealed && q.revealNote && <div style={{ ...s.postText, fontSize: '2.8vmin', fontWeight: 500, marginTop: '3vmin', whiteSpace: 'pre-line' }}>{q.revealNote}</div>}
           {revealed && q.revealImage && <img src={q.revealImage} alt="reveal" style={s.revealImg} />}
         </div>
 

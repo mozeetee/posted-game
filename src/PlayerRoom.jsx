@@ -530,7 +530,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
           </div>
           {submitted && revealed && (
             <div style={{ ...p.feedback, background: isCorrect ? withAlpha(theme.secondaryColor, 0.14) : withAlpha(WRONG, 0.12), color: isCorrect ? theme.secondaryColor : WRONG }}>
-              {isCorrect ? '🎉 Nailed it! +1 point' : `So close — it was ${q.author}`}
+              {isCorrect ? '🎉 Yes, that was it! +1 point' : `Nope, it wasn't ${selectedAnswer}. It was ${q.author}!`}
             </div>
           )}
           {submitted && !revealed && (
@@ -541,10 +541,13 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
           {isMock && submitted && !revealed && revealMode === 'manual' && (
             <button style={{ ...p.joinBtn, marginTop: 8 }} onClick={mockReveal}>🎉 Reveal answer (simulate host)</button>
           )}
-          {submitted && revealImageVisible && q.revealImage && (
+          {((submitted && revealImageVisible && q.revealImage) || (submitted && revealed && q.revealNote?.trim())) && (
             <div style={p.revealBox}>
-              <div style={p.revealLabel}>🎉 THE REVEAL</div>
-              <img src={q.revealImage} alt="reveal" style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 12, border: `1px solid ${withAlpha(theme.secondaryColor, 0.27)}`, display: 'block' }} />
+              <div style={p.revealLabel}>{q.revealNote?.trim() ? '🎉 THE STORY' : '🎉 THE REVEAL'}</div>
+              {revealed && q.revealNote?.trim() && (
+                <div style={{ fontSize: 14.5, lineHeight: 1.6, color: theme.textColor, whiteSpace: 'pre-line', marginBottom: revealImageVisible && q.revealImage ? 14 : 0 }}>{q.revealNote.trim()}</div>
+              )}
+              {revealImageVisible && q.revealImage && <img src={q.revealImage} alt="reveal" style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 12, border: `1px solid ${withAlpha(theme.secondaryColor, 0.27)}`, display: 'block' }} />}
             </div>
           )}
           {submitted && !revealImageVisible && q.revealImage && !anytime && (
@@ -684,6 +687,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
                 <div key={i} style={{ marginBottom: 14, paddingBottom: 14, borderBottom: `1px solid ${withAlpha(theme.textColor, 0.08)}` }}>
                   <div style={{ fontSize: 12.5, color: withAlpha(theme.textColor, 0.55), marginBottom: 5 }}>"{q.post.substring(0, 70)}{q.post.length > 70 ? '…' : ''}"</div>
                   {q.revealImage && <img src={q.revealImage} alt="" style={{ width: 120, aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 10, marginBottom: 6, display: 'block' }} />}
+                  {q.revealNote?.trim() && <div style={{ fontSize: 12.5, lineHeight: 1.5, color: withAlpha(theme.textColor, 0.7), whiteSpace: 'pre-line', marginBottom: 6 }}>{q.revealNote.trim()}</div>}
                   <div style={{ fontSize: 12.5, fontWeight: 800, color: correct ? theme.secondaryColor : WRONG }}>
                     {correct ? '✓' : '✕'} {myAns || '—'} {!correct && `· it was ${q.author}`}
                   </div>

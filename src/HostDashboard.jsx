@@ -48,7 +48,7 @@ async function sha256Hex(text) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-const EMPTY_POST = { post: '', author: '', choices: ['', '', '', ''], questionImage: null, revealImage: null, questionLabel: '' }
+const EMPTY_POST = { post: '', author: '', choices: ['', '', '', ''], questionImage: null, revealImage: null, questionLabel: '', revealNote: '' }
 
 export default function HostDashboard({ hostGameId = null, hostAccessKey = '' }) {
   const isHostMode = !!hostGameId
@@ -462,7 +462,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
     if (!newPost.post.trim() || !newPost.author.trim()) return
     const filledChoices = newPost.choices.filter(c => c.trim())
     if (filledChoices.length < 2) return
-    const q = { id: Date.now(), post: newPost.post, author: newPost.author, choices: filledChoices, questionImage: newPost.questionImage || null, revealImage: newPost.revealImage || null, questionLabel: newPost.questionLabel?.trim() || null }
+    const q = { id: Date.now(), post: newPost.post, author: newPost.author, choices: filledChoices, questionImage: newPost.questionImage || null, revealImage: newPost.revealImage || null, revealNote: newPost.revealNote?.trim() || null, questionLabel: newPost.questionLabel?.trim() || null }
     setCurrentGame(g => ({ ...g, questions: [...g.questions, q] }))
     setNewPost(EMPTY_POST)
   }
@@ -504,7 +504,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
     if (filledChoices.length < 2) return
     setCurrentGame(g => ({
       ...g,
-      questions: g.questions.map(q => q.id === editingId ? { ...editDraft, choices: filledChoices, questionLabel: editDraft.questionLabel?.trim() || null } : q),
+      questions: g.questions.map(q => q.id === editingId ? { ...editDraft, choices: filledChoices, revealNote: editDraft.revealNote?.trim() || null, questionLabel: editDraft.questionLabel?.trim() || null } : q),
     }))
     cancelEditQuestion()
   }
@@ -1027,7 +1027,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                 const choices = q.choices || []
                 const filled = choices.filter(ch => ch && ch.trim()).length
                 const correctSet = !!q.author && choices.some(ch => ch === q.author)
-                const photosOpen = openPhotos[q.id] ?? !!(q.questionImage || q.revealImage)
+                const photosOpen = openPhotos[q.id] ?? !!(q.questionImage || q.revealImage || q.revealNote)
                 return (
                   <div key={q.id} style={{ ...s.qRow, flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
@@ -1063,12 +1063,19 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                       {choices.length < 6 && <button style={s.ghost} onClick={() => addBrideChoice(q.id)}>＋ Add answer</button>}
                       <button style={s.ghost} onClick={() => shuffleBrideChoices(q.id)}>🔀 Shuffle order</button>
-                      <button style={s.ghost} onClick={() => setOpenPhotos(o => ({ ...o, [q.id]: !photosOpen }))}>📷 {photosOpen ? 'Hide photos' : (q.questionImage || q.revealImage) ? 'Photos ✓' : 'Add photos'}</button>
+                      <button style={s.ghost} onClick={() => setOpenPhotos(o => ({ ...o, [q.id]: !photosOpen }))}>📷 {photosOpen ? 'Hide photos & story' : (q.questionImage || q.revealImage || q.revealNote) ? 'Photos & story ✓' : 'Add photos & story'}</button>
                     </div>
                     {photosOpen && (
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                         <ImageUploadSlot label="QUESTION PHOTO" hint="Shown while people guess" value={q.questionImage} onChange={v => setQuestionImage(q.id, 'questionImage', v)} accentColor={c.accent} cropAspect={1} />
                         <ImageUploadSlot label="REVEAL PHOTO" hint="Shown after they answer" value={q.revealImage} onChange={v => setQuestionImage(q.id, 'revealImage', v)} accentColor={c.success} cropAspect={1} />
+                      </div>
+                    )}
+                    {photosOpen && (
+                      <div>
+                        <label style={s.label}>THE STORY BEHIND IT <span style={{ textTransform: 'none', fontWeight: 400 }}>(optional)</span></label>
+                        <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>Pops up after they answer, right or wrong. A life update, the backstory, the funny details.</div>
+                        <textarea style={{ ...s.textarea, minHeight: 80, marginBottom: 0 }} placeholder="e.g. It was Biscuit! On March 3rd he ate a whole sock and needed surgery. He's totally fine now, and still eats socks." value={q.revealNote || ''} onChange={e => setQuestionImage(q.id, 'revealNote', e.target.value)} />
                       </div>
                     )}
                     {filled < 2 && <div style={{ fontSize: 11, color: c.danger }}>⚠ Add at least 2 answers.</div>}
@@ -1160,6 +1167,8 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                         <ImageUploadSlot label="QUESTION IMAGE" hint="Shown while players are guessing" value={editDraft.questionImage} onChange={v => setEditDraft(d => ({ ...d, questionImage: v }))} accentColor={c.accent} cropAspect={1} />
                         <ImageUploadSlot label="REVEAL IMAGE" hint="Shown after everyone answers" value={editDraft.revealImage} onChange={v => setEditDraft(d => ({ ...d, revealImage: v }))} accentColor={c.success} cropAspect={1} />
                       </div>
+                      <label style={s.label}>THE STORY BEHIND IT <span style={{ textTransform: 'none', fontWeight: 400 }}>(optional)</span></label>
+                      <textarea style={{ ...s.textarea, minHeight: 70 }} placeholder="Shown to everyone after they answer, right or wrong" value={editDraft.revealNote || ''} onChange={e => setEditDraft(d => ({ ...d, revealNote: e.target.value }))} />
                       <label style={s.label}>CORRECT ANSWER</label>
                       <input style={{ ...s.input, marginBottom: 16 }} placeholder="Must exactly match one choice" value={editDraft.author} onChange={e => setEditDraft(d => ({ ...d, author: e.target.value }))} />
                       <label style={s.label}>QUESTION PROMPT OVERRIDE <span style={{ textTransform: 'none', fontWeight: 400 }}>(optional)</span></label>
@@ -1189,6 +1198,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                         <div style={{ display: 'flex', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
                           {q.questionImage && <span style={chip(c.accent)}>📷 question img</span>}
                           {q.revealImage && <span style={chip(c.success)}>🎉 reveal img</span>}
+                          {q.revealNote && <span style={chip(c.success)}>📝 story</span>}
                           {q.questionLabel?.trim() && <span style={chip(c.accent)}>💬 "{q.questionLabel}"</span>}
                         </div>
                       </div>
@@ -1218,6 +1228,8 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                 <ImageUploadSlot label="QUESTION IMAGE" hint="Shown while players are guessing" value={newPost.questionImage} onChange={v => setNewPost(p => ({ ...p, questionImage: v }))} accentColor={c.accent} cropAspect={1} />
                 <ImageUploadSlot label="REVEAL IMAGE" hint="Shown after everyone answers" value={newPost.revealImage} onChange={v => setNewPost(p => ({ ...p, revealImage: v }))} accentColor={c.success} cropAspect={1} />
               </div>
+              <label style={s.label}>THE STORY BEHIND IT <span style={{ textTransform: 'none', fontWeight: 400 }}>(optional)</span></label>
+              <textarea style={{ ...s.textarea, minHeight: 70 }} placeholder="Shown to everyone after they answer, right or wrong" value={newPost.revealNote || ''} onChange={e => setNewPost(p => ({ ...p, revealNote: e.target.value }))} />
               <label style={s.label}>CORRECT ANSWER</label>
               <input style={{ ...s.input, marginBottom: 16 }} placeholder="Must exactly match one choice" value={newPost.author} onChange={e => setNewPost(p => ({ ...p, author: e.target.value }))} />
               <label style={s.label}>QUESTION PROMPT OVERRIDE <span style={{ textTransform: 'none', fontWeight: 400 }}>(optional)</span></label>

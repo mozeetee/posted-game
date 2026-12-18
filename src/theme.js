@@ -154,6 +154,7 @@ export const HOLIDAY_CARD_QUESTIONS = [
   { round: 'Our Year', post: 'What was the best meal we had all year?' },
   { round: 'Our Year', post: 'What show did we binge this year?' },
   { round: 'Our Year', post: 'What was the biggest thing that happened to us this year?' },
+  { round: 'The Dogs', post: 'Which pet cost us the most money this year?' },
   { round: 'The Dogs', post: "What's the naughtiest thing the dog did this year?" },
   { round: 'The Dogs', post: "What's the dog's favorite toy?" },
   { round: 'The Dogs', post: 'What nickname do we actually call the dog the most?' },
