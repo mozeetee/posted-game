@@ -34,6 +34,9 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
   const [totalsRows, setTotalsRows] = useState([])
   // Own per-question history, fetched once for the finished screen.
   const [myHistory, setMyHistory] = useState({})
+  // Play-anytime leaderboard: how many questions each player has answered, so
+  // people still partway through are marked instead of looking like low scores.
+  const [answeredCount, setAnsweredCount] = useState({})
   const channelRef = useRef(null)
   const gameRef = useRef(null)
 
@@ -383,6 +386,20 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
     return row ? row[1] : 0
   }
 
+  async function refreshAnsweredCounts() {
+    const { data } = await supabase.from('answers').select('player_name').eq('game_id', gameId)
+    if (!data) return
+    const counts = {}
+    data.forEach(r => { counts[r.player_name] = (counts[r.player_name] || 0) + 1 })
+    setAnsweredCount(counts)
+  }
+  useEffect(() => {
+    if (isMock || !anytime || phase !== 'finished') return
+    refreshAnsweredCounts()
+    const t = setInterval(refreshAnsweredCounts, 5000)
+    return () => clearInterval(t)
+  }, [phase, anytime, isMock, gameId])
+
   // Fetch this player's per-question history once for the finished screen
   useEffect(() => {
     if (isMock || phase !== 'finished' || !playerName.trim()) return
@@ -606,12 +623,16 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
   if (phase === 'finished' && game) {
     const myScore = computeMyScore()
     const allScores = totalsView
-    const myRank = allScores.findIndex(([name]) => name === playerName) + 1
+    // Ties share a place: rank = 1 + how many scored strictly more.
+    const rankOf = score => 1 + allScores.filter(([, sc]) => sc > score).length
+    const myRank = rankOf(myScore)
+    const tied = allScores.filter(([n, sc]) => sc === myScore && n !== playerName).length > 0
     const total = game.questions.length
+    const stillPlaying = name => anytime && !isMock && answeredCount[name] != null && answeredCount[name] < total
     const ratio = total ? myScore / total : 0
     const headline = ratio >= 0.9 ? 'You really know them!' : ratio >= 0.7 ? 'Nicely done!' : ratio >= 0.5 ? 'Not bad at all!' : ratio >= 0.3 ? 'A few got you!' : 'It\'s the taking part that counts!'
     const rankLine = anytime
-      ? (allScores.length <= 1 ? "You're the first to play! Check back as friends finish." : myRank === 1 ? `First place so far, out of ${allScores.length} players.` : `You're #${myRank} of ${allScores.length} so far.`)
+      ? (allScores.length <= 1 ? "You're the first to play! Check back as friends finish." : myRank === 1 ? `${tied ? 'Tied for first' : 'First place'} so far, out of ${allScores.length} players.` : `You're ${tied ? 'tied for ' : ''}#${myRank} of ${allScores.length} so far.`)
       : myRank === 1 ? 'First place — nobody knows them better.' : myRank === 2 ? 'Second place, so close to the top!' : myRank === 3 ? 'Third place — on the podium!' : `You finished #${myRank} of ${allScores.length}.`
 
     return wrapMock(
@@ -641,12 +662,18 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
 
           <div style={p.lbBox}>
             <div style={p.lbHead}>{anytime ? 'Leaderboard so far' : 'Final standings'}</div>
-            {allScores.map(([name, score], i) => (
-              <PlayerRow key={name} name={name} highlight={name === playerName} size={32}
-                left={<span style={{ width: 26, textAlign: 'center', fontSize: 15 }}>{['🏆', '🥈', '🥉'][i] || `#${i + 1}`}</span>}
-                right={<span style={{ fontSize: 13, fontWeight: 800, color: theme.primaryColor }}>{score} pts</span>}
-              />
-            ))}
+            {allScores.map(([name, score], i) => {
+              const place = anytime ? rankOf(score) : i + 1
+              return (
+                <PlayerRow key={name} name={name} highlight={name === playerName} size={32}
+                  left={<span style={{ width: 26, textAlign: 'center', fontSize: 15 }}>{['🏆', '🥈', '🥉'][place - 1] || `#${place}`}</span>}
+                  right={<span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {stillPlaying(name) && <span style={{ fontSize: 11, fontWeight: 700, color: withAlpha(theme.textColor, 0.45) }}>playing… {answeredCount[name]}/{total}</span>}
+                    <span style={{ fontSize: 13, fontWeight: 800, color: theme.primaryColor }}>{score} pt{score !== 1 ? 's' : ''}</span>
+                  </span>}
+                />
+              )
+            })}
           </div>
           <div>
             <div style={p.lbHead}>Your answers</div>
