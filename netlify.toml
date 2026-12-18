@@ -27,6 +27,13 @@
 
 # Secret Missions (/missions) gets its own HTML so texted links preview as a
 # "you have a secret mission" card. It boots the same SPA.
+# One-off Christmas gift link with a personal preview card; forwards to /missions.
+[[redirects]]
+  from = "/merry-christmas"
+  to = "/merry-christmas.html"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/missions"
   to = "/missions.html"
