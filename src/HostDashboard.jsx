@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, createElement } from 'react'
 import { supabase } from './supabase'
 import { ImageUploadSlot } from './ImageUpload'
 import { compressImage, readFileAsDataUrl } from './ImageUpload'
 import { DEFAULT_THEME, THEME_PRESETS, FONT_OPTIONS, getTheme, ensureGoogleFont, withAlpha, contrastColor, BRAND_NAME, BRAND_TAGLINE, EDITIONS, getEditionConfig, getBrandParts, HOLIDAY_CARD_QUESTIONS, BRIDE_SAMPLE_QUESTIONS } from './theme'
 import PlayerRoom from './PlayerRoom'
+import { previewCard, resolvePreview, fillNames, PREVIEW_LAYOUTS, PREVIEW_DECOR, PREVIEW_MESSAGES, CARD_W, CARD_H } from './previewCard'
 import { Avatar, avatarRing } from './Avatar'
 import { BUZZER_PRESETS } from './buzzer/presets'
 
@@ -517,7 +518,19 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
   function getGameLink(gameId) {
     // Bride games add &ed=bride so the shared join link shows a bridal card.
     const edition = currentGame?.edition === 'bride' ? '&ed=bride' : ''
-    return `${window.location.origin}/?game=${gameId}&role=player${edition}`
+    // A custom text preview adds &v=<version>: texting apps remember a link's
+    // preview, so every edit makes a fresh link that shows the new card.
+    const lp = currentGame?.linkPreview
+    const version = lp?.enabled && lp.v ? `&v=${lp.v}` : ''
+    return `${window.location.origin}/?game=${gameId}&role=player${edition}${version}`
+  }
+
+  useEffect(() => {
+    if (activeTab === 'textpreview') { ensureGoogleFont("'Fredoka', sans-serif"); ensureGoogleFont("'Nunito Sans', sans-serif") }
+  }, [activeTab])
+
+  function updateLinkPreview(patch) {
+    setCurrentGame(g => ({ ...g, linkPreview: { ...(g.linkPreview || {}), ...patch, v: Date.now().toString(36) } }))
   }
 
   function getGuestLink(gameId) {
@@ -920,8 +933,8 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
           <button style={s.modeToggle} onClick={toggleDashMode} title="Toggle light/dark mode">{dashMode === 'dark' ? '☀️' : '🌙'}</button>
         </div>
         <div style={s.tabs}>
-          {(isBride ? ['survey', 'questions', 'customize', 'preview'] : hasGuestSurvey ? ['questions', 'collect', 'customize', 'preview'] : ['questions', 'customize', 'preview']).map(t => {
-            const label = t === 'survey' ? (isSelf ? 'QUESTIONS' : 'SURVEY') : t === 'collect' ? 'COLLECT' : (t === 'questions' && isBride) ? 'BUILD TRIVIA' : t.toUpperCase()
+          {(isBride ? ['survey', 'questions', 'customize', 'textpreview', 'preview'] : hasGuestSurvey ? ['questions', 'collect', 'customize', 'textpreview', 'preview'] : ['questions', 'customize', 'textpreview', 'preview']).map(t => {
+            const label = t === 'textpreview' ? 'TEXT PREVIEW' : t === 'survey' ? (isSelf ? 'QUESTIONS' : 'SURVEY') : t === 'collect' ? 'COLLECT' : (t === 'questions' && isBride) ? 'BUILD TRIVIA' : t.toUpperCase()
             return <button key={t} style={{ ...s.tab, ...(activeTab === t ? s.tabOn : {}) }} onClick={() => setActiveTab(t)}>{label}</button>
           })}
         </div>
@@ -1371,6 +1384,94 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
           </div>
         )}
 
+        {activeTab === 'textpreview' && (() => {
+          const lp = currentGame.linkPreview || {}
+          const on = !!lp.enabled
+          const resolved = resolvePreview(currentGame)
+          const scale = 0.27
+          const standardImg = isBride ? '/og-bride-player.png' : '/og-image.png'
+          const standardTitle = isBride ? "You're Invited 🎉" : "That's So Them"
+          return (
+            <div>
+              <div style={{ fontSize: 12, color: c.textFaint, marginBottom: 18, lineHeight: 1.55 }}>This is what people see when you text, email or post your game link, before they even tap it. For a virtual holiday card, it's the front of the card.</div>
+              <div style={{ display: 'flex', gap: 10, marginBottom: 22 }}>
+                <button style={{ ...s.revealModeBtn, ...(!on ? s.revealModeBtnOn : {}) }} onClick={() => updateLinkPreview({ enabled: false })}>Standard preview</button>
+                <button style={{ ...s.revealModeBtn, ...(on ? s.revealModeBtnOn : {}) }} onClick={() => updateLinkPreview({ enabled: true })}>✨ Make it ours</button>
+              </div>
+
+              <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                <div style={{ flex: '1 1 320px', minWidth: 300 }}>
+                  {on ? (
+                    <>
+                      <label style={s.label}>MESSAGE IDEAS</label>
+                      <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>Tap one to start, then make it yours below.</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 18 }}>
+                        {PREVIEW_MESSAGES.map((m, i) => (
+                          <button key={i} style={{ textAlign: 'left', background: c.card, border: `1px solid ${c.border}`, borderRadius: 10, padding: '9px 12px', cursor: 'pointer', fontFamily: 'inherit', color: c.text }} onClick={() => updateLinkPreview({ headline: fillNames(m.headline, currentGame), subline: fillNames(m.subline, currentGame) })}>
+                            <div style={{ fontSize: 13, fontWeight: 700 }}>{fillNames(m.headline, currentGame)}</div>
+                            <div style={{ fontSize: 11.5, color: c.textMuted, marginTop: 2 }}>{m.subline}</div>
+                          </button>
+                        ))}
+                      </div>
+                      <label style={s.label}>HEADLINE ON THE CARD</label>
+                      <input style={{ ...s.input, marginBottom: 14 }} placeholder={resolved.headline} value={lp.headline || ''} onChange={e => updateLinkPreview({ headline: e.target.value })} />
+                      <label style={s.label}>SMALLER LINE <span style={{ textTransform: 'none', fontWeight: 400 }}>(optional)</span></label>
+                      <input style={{ ...s.input, marginBottom: 14 }} placeholder="e.g. We made you a quiz instead of a card." value={lp.subline ?? ''} onChange={e => updateLinkPreview({ subline: e.target.value })} />
+                      <label style={s.label}>BOLD LINE UNDER THE PICTURE <span style={{ textTransform: 'none', fontWeight: 400 }}>(optional)</span></label>
+                      <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>Messages shows this under the card. Leave blank to repeat your headline.</div>
+                      <input style={{ ...s.input, marginBottom: 18 }} placeholder={resolved.headline} value={lp.title || ''} onChange={e => updateLinkPreview({ title: e.target.value })} />
+
+                      <label style={s.label}>LAYOUT</label>
+                      <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+                        {PREVIEW_LAYOUTS.map(l => (
+                          <button key={l.id} style={{ ...s.revealModeBtn, flex: '1 1 90px', ...((lp.layout || 'cozy') === l.id ? s.revealModeBtnOn : {}) }} onClick={() => updateLinkPreview({ layout: l.id })}>{l.label}{l.needsPhoto ? ' 📷' : ''}</button>
+                        ))}
+                      </div>
+                      {(PREVIEW_LAYOUTS.find(l => l.id === (lp.layout || 'cozy'))?.needsPhoto || lp.photo) && (
+                        <div style={{ marginBottom: 14, maxWidth: 240 }}>
+                          <ImageUploadSlot label="CARD PHOTO" hint={lp.photo ? 'Shown on the Photo card and Polaroid layouts' : 'Add a photo to use this layout (a family pic, the dog...)'} value={lp.photo || null} onChange={v => updateLinkPreview({ photo: v })} accentColor={c.accent} cropAspect={1} maxDim={900} />
+                        </div>
+                      )}
+                      <label style={s.label}>SPRINKLES</label>
+                      <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                        {PREVIEW_DECOR.map(d => (
+                          <button key={d.id} style={{ ...s.revealModeBtn, ...(resolved.decor === d.id ? s.revealModeBtnOn : {}) }} onClick={() => updateLinkPreview({ decor: d.id })}>{d.label}</button>
+                        ))}
+                      </div>
+                      <div style={{ fontSize: 11, color: c.textFaint, lineHeight: 1.5 }}>Colors follow your Customize theme.</div>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: 13, color: c.textMuted, lineHeight: 1.6 }}>Right now your link shows the standard That's So Them card. Tap <strong>✨ Make it ours</strong> to put your names, your message and a photo on it.</div>
+                  )}
+                </div>
+
+                <div style={{ flex: '0 0 auto' }}>
+                  <label style={s.label}>HOW IT LOOKS IN MESSAGES</label>
+                  <div style={{ width: CARD_W * scale + 40, background: '#ffffff', borderRadius: 26, padding: '22px 20px', boxShadow: `0 12px 30px -18px ${withAlpha('#000000', 0.5)}`, border: `1px solid ${c.border}` }}>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+                      <div style={{ background: '#0b84fe', color: '#fff', fontSize: 13, padding: '7px 12px', borderRadius: 16, fontFamily: '-apple-system, Helvetica, Arial, sans-serif' }}>{on ? 'Merry Christmas!! Play this 🎄' : 'Play this!'}</div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <div style={{ width: CARD_W * scale, borderRadius: 16, overflow: 'hidden', background: '#e9e9eb', fontFamily: '-apple-system, Helvetica, Arial, sans-serif' }}>
+                        <div style={{ width: CARD_W * scale, height: CARD_H * scale, overflow: 'hidden', position: 'relative' }}>
+                          {on
+                            ? <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: CARD_W, height: CARD_H, position: 'absolute', left: 0, top: 0 }}>{previewCard(createElement, currentGame)}</div>
+                            : <img src={standardImg} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+                        </div>
+                        <div style={{ padding: '8px 12px 10px' }}>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: '#111', lineHeight: 1.3 }}>{on ? resolved.title : standardTitle}</div>
+                          <div style={{ fontSize: 11.5, color: '#8a8a8e', marginTop: 2 }}>{window.location.host.includes('localhost') ? 'thatssothem.netlify.app' : window.location.host}</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  {on && <div style={{ fontSize: 11, color: c.textFaint, marginTop: 10, maxWidth: CARD_W * scale + 40, lineHeight: 1.5 }}>Phones remember a link's preview, so each change makes a fresh link. After editing, copy your link again from Share &amp; Manage.</div>}
+                </div>
+              </div>
+            </div>
+          )
+        })()}
+
         {activeTab === 'preview' && (
           <div>
             <button style={{ ...s.bigBtn, marginBottom: 28 }} onClick={() => startMockPreview('create')}>🎮 Play as a Guest (Preview)</button>
@@ -1498,6 +1599,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
             {hasGuestSurvey && <button style={s.editBtn} onClick={() => { setGameTitle(currentGame.title); setActiveTab('collect'); setScreen('create') }}>📣 Collect</button>}
             <button style={s.editBtn} onClick={() => { setGameTitle(currentGame.title); setActiveTab('questions'); setScreen('create') }}>✎ {isBride ? 'Build Trivia' : 'Edit Questions'}</button>
             <button style={s.editBtn} onClick={() => { setGameTitle(currentGame.title); setActiveTab('customize'); setScreen('create') }}>🎨 Customize Theme</button>
+            <button style={s.editBtn} onClick={() => { setGameTitle(currentGame.title); setActiveTab('textpreview'); setScreen('create') }}>💬 Text Preview{currentGame.linkPreview?.enabled ? ' ✓' : ''}</button>
           </div>
           <button style={{ ...s.bigBtn, marginBottom: 20 }} onClick={() => startMockPreview('manage')}>🎮 Play as a Guest (Preview)</button>
 
