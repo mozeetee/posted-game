@@ -8,7 +8,12 @@ const WRONG = '#c0553a' // warm brick red for "incorrect" — reads on the oat p
 export default function PlayerRoom({ gameId, initialName = '', mockGame = null, onExitMock = null }) {
   const isMock = !!mockGame
   const [phase, setPhase] = useState('join')
-  const [playerName, setPlayerName] = useState(initialName || (isMock ? 'Preview' : ''))
+  // Remember the name used on this device so a reload (or coming back later
+  // to a play-anytime game) doesn't make them retype it.
+  const nameKey = `tst_name_${gameId}`
+  const [playerName, setPlayerName] = useState(() => initialName || (isMock ? 'Preview' : (() => { try { return localStorage.getItem(nameKey) || '' } catch { return '' } })()))
+  // Play-anytime: a name someone else already played under, awaiting "yes that's me".
+  const [dupeName, setDupeName] = useState(null)
   // Everyone gets a field-creature avatar; pre-pick a random one so the join
   // screen looks alive, but they can tap another.
   const [selectedAvatar, setSelectedAvatar] = useState(() => AVATARS[Math.floor(Math.random() * AVATARS.length)].id)
@@ -29,13 +34,20 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
   const [totalsRows, setTotalsRows] = useState([])
   // Own per-question history, fetched once for the finished screen.
   const [myHistory, setMyHistory] = useState({})
+  // Play-anytime leaderboard: how many questions each player has answered, so
+  // people still partway through are marked instead of looking like low scores.
+  const [answeredCount, setAnsweredCount] = useState({})
   const channelRef = useRef(null)
   const gameRef = useRef(null)
 
   const theme = getTheme(game)
   const accent = theme.accentColor || theme.secondaryColor
   const p = buildPlayerStyles(theme)
-  const revealMode = game?.revealMode || 'auto'
+  // Play anytime: no host driving. Each player moves through the questions on
+  // their own (their position is local), answers reveal right away, and the
+  // leaderboard is everyone who has played so far.
+  const anytime = game?.playMode === 'anytime'
+  const revealMode = anytime ? 'auto' : (game?.revealMode || 'auto')
   // In manual mode the correct answer stays hidden until the host broadcasts
   // a reveal for this question (the same signal that shows the bonus image).
   const revealed = revealMode === 'manual' ? (submitted && revealImageVisible) : autoRevealed
@@ -167,7 +179,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
 
   // Re-check reveal when question changes
   useEffect(() => {
-    if (isMock) return
+    if (isMock || anytime) return
     if (game && gameId) checkReveal(gameId)
   }, [game?.currentQuestion])
 
@@ -179,6 +191,13 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
   useEffect(() => {
     if (isMock || phase === 'join') return
     const poll = setInterval(async () => {
+      if (gameRef.current?.playMode === 'anytime') {
+        // Nothing to follow: just keep "this round" + the leaderboard fresh.
+        const qi = gameRef.current.currentQuestion
+        if (qi != null) refreshRoundState(qi)
+        refreshAvatars()
+        return
+      }
       const [st, rv] = await Promise.all([
         supabase.from('games').select('status:data->>status,current_question:data->currentQuestion').eq('game_id', gameId).single(),
         gameRef.current
@@ -201,8 +220,9 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
     if (!playerName.trim()) { setError('Enter your name to jump in.'); return }
 
     if (isMock) {
-      setGame(g => ({ ...g, players: [{ name: playerName.trim(), joinedAt: Date.now(), avatar: selectedAvatar }] }))
-      setPhase('lobby')
+      const anyt = game?.playMode === 'anytime'
+      setGame(g => ({ ...g, players: [{ name: playerName.trim(), joinedAt: Date.now(), avatar: selectedAvatar }], ...(anyt ? { status: 'active', currentQuestion: 0 } : {}) }))
+      setPhase(anyt ? 'playing' : 'lobby')
       return
     }
 
@@ -214,6 +234,15 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
     const { data: existing } = await supabase.from('game_players').select('player_name').eq('game_id', gameId)
     const match = (existing || []).find(r => r.player_name.toLowerCase() === playerName.trim().toLowerCase())
     const name = match ? match.player_name : playerName.trim()
+    // In a play-anytime game lots of people join over days, so two "Sarah"s
+    // are likely. If this name is taken and it wasn't this device, check first.
+    let rememberedName = ''
+    try { rememberedName = localStorage.getItem(nameKey) || '' } catch {}
+    if (g.playMode === 'anytime' && match && rememberedName.toLowerCase() !== name.toLowerCase() && dupeName !== name) {
+      setDupeName(name)
+      setError(`Someone already played as "${name}". Add a last initial to tell you apart, or tap the button again if that was you.`)
+      return
+    }
     if (!match) {
       // Try to save their avatar too; if this DB hasn't added the column yet,
       // fall back to a plain insert so joining still works.
@@ -227,6 +256,24 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
       await supabase.from('game_players').update({ avatar: selectedAvatar }).eq('game_id', gameId).eq('player_name', name)
     }
     setPlayerName(name)
+    try { localStorage.setItem(nameKey, name) } catch {}
+    setDupeName(null)
+
+    if (g.playMode === 'anytime') {
+      // Pick up where they left off: the first question they haven't answered.
+      const { data: done } = await supabase.from('answers').select('question_idx,answer').eq('game_id', gameId).eq('player_name', name)
+      const answered = new Set((done || []).map(r => r.question_idx))
+      let next = 0
+      while (next < g.questions.length && answered.has(next)) next++
+      const finished = next >= g.questions.length
+      const local = { ...g, status: finished ? 'finished' : 'active', currentQuestion: finished ? Math.max(0, g.questions.length - 1) : next }
+      setGame(local)
+      gameRef.current = local
+      await refreshRoundState(local.currentQuestion)
+      refreshAvatars()
+      setPhase(finished ? 'finished' : 'playing')
+      return
+    }
 
     setGame(g)
     gameRef.current = g
@@ -275,10 +322,15 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
       return
     }
     setError('')
+    if (anytime) {
+      // Reveal straight away (photo too) and pull in how everyone else did.
+      setTimeout(() => { setAutoRevealed(true); setRevealImageVisible(true) }, 700)
+      refreshRoundState(game.currentQuestion)
+    }
     setRoundState(prev => prev.qidx === game.currentQuestion
       ? { ...prev, byName: { ...prev.byName, [playerName.trim()]: answer } }
       : { qidx: game.currentQuestion, byName: { [playerName.trim()]: answer } })
-    if (revealMode === 'auto') setTimeout(() => setAutoRevealed(true), 700)
+    if (revealMode === 'auto' && !anytime) setTimeout(() => setAutoRevealed(true), 700)
   }
 
   // Mock-only: lets the host simulate clicking "reveal" on their own dashboard
@@ -299,11 +351,20 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
     setRevealImageVisible(false)
     if (next >= game.questions.length) {
       setGame(g => ({ ...g, status: 'finished' }))
+      if (gameRef.current) gameRef.current = { ...gameRef.current, status: 'finished' }
+      if (!isMock) refreshRoundState(game.currentQuestion)
       setPhase('finished')
       return
     }
-    setLastRoundIdx(game.currentQuestion)
     setGame(g => ({ ...g, currentQuestion: next }))
+    if (gameRef.current) gameRef.current = { ...gameRef.current, currentQuestion: next }
+    if (anytime) {
+      // Self-paced: straight on to the next question, no host interstitial.
+      if (!isMock) refreshRoundState(next)
+      setPhase('playing')
+      return
+    }
+    setLastRoundIdx(game.currentQuestion)
     setPhase('between')
   }
 
@@ -324,6 +385,20 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
     const row = totalsView.find(([name]) => name === playerName.trim())
     return row ? row[1] : 0
   }
+
+  async function refreshAnsweredCounts() {
+    const { data } = await supabase.from('answers').select('player_name').eq('game_id', gameId)
+    if (!data) return
+    const counts = {}
+    data.forEach(r => { counts[r.player_name] = (counts[r.player_name] || 0) + 1 })
+    setAnsweredCount(counts)
+  }
+  useEffect(() => {
+    if (isMock || !anytime || phase !== 'finished') return
+    refreshAnsweredCounts()
+    const t = setInterval(refreshAnsweredCounts, 5000)
+    return () => clearInterval(t)
+  }, [phase, anytime, isMock, gameId])
 
   // Fetch this player's per-question history once for the finished screen
   useEffect(() => {
@@ -350,6 +425,8 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
       <div style={p.card}>
         <Logo theme={theme} p={p} />
         <div style={p.sub}>{theme.tagline}</div>
+        {anytime && game?.title && <div style={{ ...p.gameTitle, marginTop: 14 }}>{game.title}</div>}
+        {anytime && theme.welcomeMessage?.trim() && <div style={{ ...p.welcomeBox, marginTop: 4 }}>{theme.welcomeMessage}</div>}
 
         <div style={p.pickTitle}>Pick your character</div>
         <div style={p.avGrid}>
@@ -374,7 +451,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
           <input style={p.input} placeholder="What should we call you?" value={playerName} onChange={e => setPlayerName(e.target.value)} onKeyDown={e => e.key === 'Enter' && joinGame()} autoFocus />
         </div>
         {error && <div style={p.err}>{error}</div>}
-        <button style={p.joinBtn} onClick={joinGame}>Join the game →</button>
+        <button style={p.joinBtn} onClick={joinGame}>{anytime ? "Let's play →" : 'Join the game →'}</button>
       </div>
     </ThemedPage>
   )
@@ -453,7 +530,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
           </div>
           {submitted && revealed && (
             <div style={{ ...p.feedback, background: isCorrect ? withAlpha(theme.secondaryColor, 0.14) : withAlpha(WRONG, 0.12), color: isCorrect ? theme.secondaryColor : WRONG }}>
-              {isCorrect ? '🎉 Nailed it! +1 point' : `So close — it was ${q.author}`}
+              {isCorrect ? '🎉 Yes, that was it! +1 point' : `Nope, it wasn't ${selectedAnswer}. It was ${q.author}!`}
             </div>
           )}
           {submitted && !revealed && (
@@ -464,19 +541,22 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
           {isMock && submitted && !revealed && revealMode === 'manual' && (
             <button style={{ ...p.joinBtn, marginTop: 8 }} onClick={mockReveal}>🎉 Reveal answer (simulate host)</button>
           )}
-          {submitted && revealImageVisible && q.revealImage && (
+          {((submitted && revealImageVisible && q.revealImage) || (submitted && revealed && q.revealNote?.trim())) && (
             <div style={p.revealBox}>
-              <div style={p.revealLabel}>🎉 THE REVEAL</div>
-              <img src={q.revealImage} alt="reveal" style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 12, border: `1px solid ${withAlpha(theme.secondaryColor, 0.27)}`, display: 'block' }} />
+              <div style={p.revealLabel}>{q.revealNote?.trim() ? '🎉 THE STORY' : '🎉 THE REVEAL'}</div>
+              {revealed && q.revealNote?.trim() && (
+                <div style={{ fontSize: 14.5, lineHeight: 1.6, color: theme.textColor, whiteSpace: 'pre-line', marginBottom: revealImageVisible && q.revealImage ? 14 : 0 }}>{q.revealNote.trim()}</div>
+              )}
+              {revealImageVisible && q.revealImage && <img src={q.revealImage} alt="reveal" style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 12, border: `1px solid ${withAlpha(theme.secondaryColor, 0.27)}`, display: 'block' }} />}
             </div>
           )}
-          {submitted && !revealImageVisible && q.revealImage && (
+          {submitted && !revealImageVisible && q.revealImage && !anytime && (
             <div style={{ textAlign: 'center', color: withAlpha(theme.textColor, 0.3), fontSize: 12, marginTop: 18 }}>Waiting for the host reveal…</div>
           )}
           {submitted && revealed && playersArr.length > 0 && (
             <div style={p.lbBox}>
-              <div style={p.lbHead}>This round</div>
-              {playersArr.map(pl => {
+              <div style={p.lbHead}>{anytime ? 'How everyone guessed' : 'This round'}</div>
+              {playersArr.filter(pl => !anytime || getRoundAnswer(pl.name, game.currentQuestion) != null).map(pl => {
                 const ans = getRoundAnswer(pl.name, game.currentQuestion)
                 const state = ans == null ? 'waiting' : ans === q.author ? 'right' : 'wrong'
                 return (
@@ -489,9 +569,9 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
               })}
             </div>
           )}
-          {isMock && submitted && revealed && (
+          {(isMock || anytime) && submitted && revealed && (
             <button style={p.joinBtn} onClick={advanceMockQuestion}>
-              {game.currentQuestion + 1 >= game.questions.length ? 'Finish preview →' : 'Next question →'}
+              {game.currentQuestion + 1 >= game.questions.length ? (isMock ? 'Finish preview →' : 'See my score →') : 'Next question →'}
             </button>
           )}
         </div>
@@ -546,11 +626,17 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
   if (phase === 'finished' && game) {
     const myScore = computeMyScore()
     const allScores = totalsView
-    const myRank = allScores.findIndex(([name]) => name === playerName) + 1
+    // Ties share a place: rank = 1 + how many scored strictly more.
+    const rankOf = score => 1 + allScores.filter(([, sc]) => sc > score).length
+    const myRank = rankOf(myScore)
+    const tied = allScores.filter(([n, sc]) => sc === myScore && n !== playerName).length > 0
     const total = game.questions.length
+    const stillPlaying = name => anytime && !isMock && answeredCount[name] != null && answeredCount[name] < total
     const ratio = total ? myScore / total : 0
     const headline = ratio >= 0.9 ? 'You really know them!' : ratio >= 0.7 ? 'Nicely done!' : ratio >= 0.5 ? 'Not bad at all!' : ratio >= 0.3 ? 'A few got you!' : 'It\'s the taking part that counts!'
-    const rankLine = myRank === 1 ? 'First place — nobody knows them better.' : myRank === 2 ? 'Second place, so close to the top!' : myRank === 3 ? 'Third place — on the podium!' : `You finished #${myRank} of ${allScores.length}.`
+    const rankLine = anytime
+      ? (allScores.length <= 1 ? "You're the first to play! Check back as friends finish." : myRank === 1 ? `${tied ? 'Tied for first' : 'First place'} so far, out of ${allScores.length} players.` : `You're ${tied ? 'tied for ' : ''}#${myRank} of ${allScores.length} so far.`)
+      : myRank === 1 ? 'First place — nobody knows them better.' : myRank === 2 ? 'Second place, so close to the top!' : myRank === 3 ? 'Third place — on the podium!' : `You finished #${myRank} of ${allScores.length}.`
 
     return wrapMock(
       <ThemedPage theme={theme}>
@@ -571,15 +657,26 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
           </div>
           <div style={{ textAlign: 'center', fontFamily: theme.headingFont, fontWeight: 600, color: theme.textColor, fontSize: 24, marginTop: 12 }}>{headline}</div>
           <div style={{ textAlign: 'center', fontSize: 13, color: withAlpha(theme.textColor, 0.6), marginTop: 6, marginBottom: 26 }}>{rankLine}</div>
+          {/^https?:\/\//i.test((theme.endLinkUrl || '').trim()) && (
+            <a href={theme.endLinkUrl.trim()} target="_blank" rel="noopener noreferrer" style={{ ...p.joinBtn, display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: -8, marginBottom: 26, boxSizing: 'border-box' }}>
+              {theme.endLinkLabel?.trim() || 'Learn more'} →
+            </a>
+          )}
 
           <div style={p.lbBox}>
-            <div style={p.lbHead}>Final standings</div>
-            {allScores.map(([name, score], i) => (
-              <PlayerRow key={name} name={name} highlight={name === playerName} size={32}
-                left={<span style={{ width: 26, textAlign: 'center', fontSize: 15 }}>{['🏆', '🥈', '🥉'][i] || `#${i + 1}`}</span>}
-                right={<span style={{ fontSize: 13, fontWeight: 800, color: theme.primaryColor }}>{score} pts</span>}
-              />
-            ))}
+            <div style={p.lbHead}>{anytime ? 'Leaderboard so far' : 'Final standings'}</div>
+            {allScores.map(([name, score], i) => {
+              const place = anytime ? rankOf(score) : i + 1
+              return (
+                <PlayerRow key={name} name={name} highlight={name === playerName} size={32}
+                  left={<span style={{ width: 26, textAlign: 'center', fontSize: 15 }}>{['🏆', '🥈', '🥉'][place - 1] || `#${place}`}</span>}
+                  right={<span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {stillPlaying(name) && <span style={{ fontSize: 11, fontWeight: 700, color: withAlpha(theme.textColor, 0.45) }}>playing… {answeredCount[name]}/{total}</span>}
+                    <span style={{ fontSize: 13, fontWeight: 800, color: theme.primaryColor }}>{score} pt{score !== 1 ? 's' : ''}</span>
+                  </span>}
+                />
+              )
+            })}
           </div>
           <div>
             <div style={p.lbHead}>Your answers</div>
@@ -590,6 +687,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
                 <div key={i} style={{ marginBottom: 14, paddingBottom: 14, borderBottom: `1px solid ${withAlpha(theme.textColor, 0.08)}` }}>
                   <div style={{ fontSize: 12.5, color: withAlpha(theme.textColor, 0.55), marginBottom: 5 }}>"{q.post.substring(0, 70)}{q.post.length > 70 ? '…' : ''}"</div>
                   {q.revealImage && <img src={q.revealImage} alt="" style={{ width: 120, aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 10, marginBottom: 6, display: 'block' }} />}
+                  {q.revealNote?.trim() && <div style={{ fontSize: 12.5, lineHeight: 1.5, color: withAlpha(theme.textColor, 0.7), whiteSpace: 'pre-line', marginBottom: 6 }}>{q.revealNote.trim()}</div>}
                   <div style={{ fontSize: 12.5, fontWeight: 800, color: correct ? theme.secondaryColor : WRONG }}>
                     {correct ? '✓' : '✕'} {myAns || '—'} {!correct && `· it was ${q.author}`}
                   </div>

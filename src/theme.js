@@ -47,6 +47,20 @@ export const FONT_OPTIONS = [
   { label: 'Bebas Neue (Tall Display)', value: "'Bebas Neue', sans-serif", google: 'Bebas+Neue' },
 ]
 
+// A faint scattered-snowflake + sprig backdrop for the Christmas preset, as an
+// inline SVG so it needs no upload. Drawn big so backgroundSize:cover keeps the
+// flakes small and soft on a phone.
+const flake = (x, y, r, c) => `<g transform='translate(${x} ${y})' stroke='${c}' stroke-width='5' stroke-linecap='round' opacity='.6'>` +
+  [0, 60, 120].map(a => `<line x1='0' y1='-${r * 1.5}' x2='0' y2='${r * 1.5}' transform='rotate(${a})'/>`).join('') + '</g>'
+const dot = (x, y, r, c) => `<circle cx='${x}' cy='${y}' r='${r * 1.6}' fill='${c}' opacity='.5'/>`
+const CHRISTMAS_BG_SVG = `<svg xmlns='http://www.w3.org/2000/svg' width='1200' height='1600' viewBox='0 0 1200 1600'>` +
+  [[90,120,22],[420,60,16],[760,150,24],[1100,90,18],[250,380,14],[620,420,20],[980,360,16],[120,700,20],[480,760,15],[860,680,22],[1140,820,14],[300,1050,22],[700,1000,16],[1040,1120,20],[150,1380,16],[540,1320,22],[900,1450,18]]
+    .map(([x, y, r], i) => flake(x, y, r, i % 3 === 0 ? '#b8383b' : '#2f5d46')).join('') +
+  [[260,200,6],[580,250,5],[930,240,6],[60,520,5],[380,560,6],[760,560,5],[1080,560,6],[220,880,6],[620,860,5],[980,940,6],[460,1180,5],[820,1220,6],[100,1180,5],[340,1500,6],[740,1560,5],[1120,1360,6]]
+    .map(([x, y, r], i) => dot(x, y, r, i % 2 ? '#c9a227' : '#b8383b')).join('') + '</svg>'
+// Quotes and parens escaped too: the app drops this into CSS url(...) unquoted.
+export const CHRISTMAS_BG = `data:image/svg+xml;utf8,${encodeURIComponent(CHRISTMAS_BG_SVG).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29')}`
+
 export const THEME_PRESETS = [
   {
     id: 'sage',
@@ -71,6 +85,14 @@ export const THEME_PRESETS = [
     label: 'Forest & Honey',
     emoji: '🌲',
     theme: { primaryColor: '#3f5742', secondaryColor: '#6f8f5e', accentColor: '#dca04a', backgroundColor: '#e9e3d1', cardColor: '#fdfaf1', textColor: '#2c2b22', headingFont: "'Fredoka', sans-serif", bodyFont: "'Nunito Sans', sans-serif" },
+  },
+  {
+    id: 'christmas',
+    label: 'Cozy Christmas',
+    emoji: '🎄',
+    // Pine lead, cranberry accent, a honey-gold glow, on warm cream with soft
+    // snowflakes. Green stays the "correct answer" color so it reads right.
+    theme: { primaryColor: '#2f5d46', secondaryColor: '#4e8a5e', accentColor: '#b8383b', backgroundColor: '#f5ede0', cardColor: '#fffdf8', textColor: '#33261f', headingFont: "'Fredoka', sans-serif", bodyFont: "'Nunito Sans', sans-serif", backgroundImage: CHRISTMAS_BG },
   },
   {
     id: 'dusk',
@@ -119,6 +141,32 @@ export const BRIDE_SAMPLE_QUESTIONS = [
   { id: 118, round: 'Just for Fun', post: "What's their most-used app?", author: '', choices: [], questionImage: null, revealImage: null },
   { id: 119, round: 'Just for Fun', post: "What's a hidden talent most people don't know about?", author: '', choices: [], questionImage: null, revealImage: null },
   { id: 120, round: 'Just for Fun', post: "What three words best describe them?", author: '', choices: [], questionImage: null, revealImage: null },
+]
+
+// "Holiday card" pack for the guest-of-honor game: instead of mailing a card,
+// a family or couple makes a little year-in-review quiz for friends to play.
+// Written in "we/our" voice since the hosts are the guests of honor. Rounds
+// group them on the survey + big screen. Every question can carry a photo
+// (the dog, the trip) on the question and/or as the reveal.
+export const HOLIDAY_CARD_QUESTIONS = [
+  { round: 'Our Year', post: 'Where did we go on our favorite trip this year?' },
+  { round: 'Our Year', post: 'What new hobby did we pick up this year?' },
+  { round: 'Our Year', post: 'What was the best meal we had all year?' },
+  { round: 'Our Year', post: 'What show did we binge this year?' },
+  { round: 'Our Year', post: 'What was the biggest thing that happened to us this year?' },
+  { round: 'The Dogs', post: 'Which pet cost us the most money this year?' },
+  { round: 'The Dogs', post: "What's the naughtiest thing the dog did this year?" },
+  { round: 'The Dogs', post: "What's the dog's favorite toy?" },
+  { round: 'The Dogs', post: 'What nickname do we actually call the dog the most?' },
+  { round: 'The Dogs', post: 'Where does the dog really sleep at night?' },
+  { round: 'Christmas at Our House', post: "What's on top of our Christmas tree?" },
+  { round: 'Christmas at Our House', post: 'Which Christmas movie do we watch every single year?' },
+  { round: 'Christmas at Our House', post: "What's our must-make holiday treat?" },
+  { round: 'Christmas at Our House', post: 'Presents on Christmas Eve or Christmas morning?' },
+  { round: "Who's More Likely To", post: 'Who shakes their presents to guess what is inside?' },
+  { round: "Who's More Likely To", post: 'Who hogs the blankets?' },
+  { round: "Who's More Likely To", post: 'Who started the Christmas music in November?' },
+  { round: "Who's More Likely To", post: 'Who cried at a movie this year?' },
 ]
 
 // Elegant bridal default theme (light/airy blush + gold on deep plum).
