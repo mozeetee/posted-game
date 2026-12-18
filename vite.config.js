@@ -14,6 +14,7 @@ export default defineConfig({
         bride: resolve(__dirname, 'bride.html'),
         brideHost: resolve(__dirname, 'bride-host.html'),
         bridePlayer: resolve(__dirname, 'bride-player.html'),
+        missions: resolve(__dirname, 'missions.html'),
       },
     },
   },

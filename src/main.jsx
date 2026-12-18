@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import HostDashboard from './HostDashboard'
@@ -10,6 +10,9 @@ import BuzzerTV from './buzzer/BuzzerTV'
 import BuzzerHost from './buzzer/BuzzerHost'
 import BuzzerPlayer from './buzzer/BuzzerPlayer'
 import BuzzerJoin from './buzzer/BuzzerJoin'
+// Secret Missions is its own little game at /missions — loaded on demand so it
+// adds nothing to the main That's So Them bundle.
+const MissionsApp = lazy(() => import('./missions/MissionsApp'))
 
 // Read the query string defensively. Links we share (host/player/screen/bride)
 // all separate params with "&", and email/messaging/notes apps sometimes mangle
@@ -33,6 +36,10 @@ function App() {
   const role = params.get('role')
   const gameId = params.get('game')
   const path = typeof window !== 'undefined' ? window.location.pathname : '/'
+
+  if (/^\/missions(\/|$)/.test(path)) {
+    return <Suspense fallback={<div style={{ minHeight: '100vh', background: '#16203a' }} />}><MissionsApp params={params} /></Suspense>
+  }
 
   // Guests who can't scan the QR go to <domain>/play and type the short code,
   // which sends them to the player buzzer link below.
