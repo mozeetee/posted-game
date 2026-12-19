@@ -7,6 +7,23 @@
   status = 200
   force = true
 
+# Guest of Honor links now carry ?ed=card (neutral wording, since many of
+# these are holiday cards, not showers). Same preview pages as ed=bride, which
+# stays below so links sent before the rename keep working.
+[[redirects]]
+  from = "/*"
+  query = { role = "host", ed = "card" }
+  to = "/bride-host.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  query = { role = "player", ed = "card" }
+  to = "/bride-player.html"
+  status = 200
+  force = true
+
 # Bride Edition HOST links carry ?ed=bride so their preview is a bridal
 # "you're the host" card instead of the generic game one.
 [[redirects]]

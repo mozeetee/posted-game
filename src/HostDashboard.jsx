@@ -534,8 +534,9 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
   }
 
   function getGameLink(gameId) {
-    // Bride games add &ed=bride so the shared join link shows a bridal card.
-    const edition = currentGame?.edition === 'bride' ? '&ed=bride' : ''
+    // Guest of Honor games add &ed=card so the shared join link gets that
+    // edition's preview card (old &ed=bride links still work).
+    const edition = currentGame?.edition === 'bride' ? '&ed=card' : ''
     // A custom text preview adds &v=<version>: texting apps remember a link's
     // preview, so every edit makes a fresh link that shows the new card.
     const lp = currentGame?.linkPreview
@@ -565,8 +566,8 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
   }
 
   function getHostLink(game) {
-    // Bride games add &ed=bride so the shared link preview shows a bridal card.
-    const edition = game.edition === 'bride' ? '&ed=bride' : ''
+    // Guest of Honor games add &ed=card for that edition's preview card.
+    const edition = game.edition === 'bride' ? '&ed=card' : ''
     return `${window.location.origin}/?game=${game.id}&role=host&key=${game.hostKey || ''}${edition}`
   }
 
