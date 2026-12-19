@@ -29,15 +29,21 @@ export function CropModal({ imageSrc, aspect, maxDim = 1000, onConfirm, onCancel
   const [zoom, setZoom] = useState(1)
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
   const onCropComplete = useCallback((_, pixels) => setCroppedAreaPixels(pixels), [])
 
   async function handleConfirm() {
-    if (!croppedAreaPixels) return
-    setSaving(true)
-    const dataUrl = await getCroppedDataUrl(imageSrc, croppedAreaPixels, maxDim)
-    setSaving(false)
-    onConfirm(dataUrl)
+    if (!croppedAreaPixels) { setError("The photo is still loading. Give it a second and try again."); return }
+    setSaving(true); setError('')
+    try {
+      const dataUrl = await getCroppedDataUrl(imageSrc, croppedAreaPixels, maxDim)
+      onConfirm(dataUrl)
+    } catch {
+      setError("Sorry, that photo couldn't be cropped. Try a different one.")
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -60,6 +66,7 @@ export function CropModal({ imageSrc, aspect, maxDim = 1000, onConfirm, onCancel
           <span style={{ fontSize: 10, color: '#555', letterSpacing: 1 }}>ZOOM</span>
           <input type="range" min={1} max={3} step={0.01} value={zoom} onChange={e => setZoom(Number(e.target.value))} style={{ flex: 1 }} />
         </div>
+        {error && <div style={{ fontSize: 12, color: '#ff8a8a', marginTop: 12, lineHeight: 1.45 }}>{error}</div>}
         <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
           <button style={cancelBtn} onClick={onCancel}>Cancel</button>
           <button style={{ ...confirmBtn, opacity: saving ? 0.6 : 1 }} onClick={handleConfirm} disabled={saving}>{saving ? 'Saving…' : '✓ Use This Crop'}</button>
