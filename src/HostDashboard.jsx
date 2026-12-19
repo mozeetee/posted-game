@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, createElement } from 'react'
 import { supabase } from './supabase'
 import { ImageUploadSlot } from './ImageUpload'
 import { compressImage, readFileAsDataUrl } from './ImageUpload'
-import { DEFAULT_THEME, THEME_PRESETS, FONT_OPTIONS, getTheme, ensureGoogleFont, withAlpha, contrastColor, BRAND_NAME, BRAND_TAGLINE, EDITIONS, getEditionConfig, getBrandParts, HOLIDAY_CARD_QUESTIONS, BRIDE_SAMPLE_QUESTIONS, BONUS_POINT_OPTIONS, questionPoints, isHolidayTheme } from './theme'
+import { DEFAULT_THEME, THEME_PRESETS, FONT_OPTIONS, getTheme, ensureGoogleFont, withAlpha, contrastColor, BRAND_NAME, BRAND_TAGLINE, EDITIONS, getEditionConfig, getBrandParts, HOLIDAY_CARD_QUESTIONS, BRIDE_SAMPLE_QUESTIONS, BONUS_POINT_OPTIONS, questionPoints, isHolidayTheme, SHOP_URL } from './theme'
 import PlayerRoom from './PlayerRoom'
 import { previewCard, resolvePreview, fillNames, PREVIEW_LAYOUTS, PREVIEW_DECOR, PREVIEW_MESSAGES, CARD_W, CARD_H } from './previewCard'
 import { Avatar, avatarRing, AVATARS } from './Avatar'
@@ -1339,16 +1339,6 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                 <button style={{ ...s.revealModeBtn, ...(currentGame.playMode === 'anytime' ? s.revealModeBtnOn : {}) }} onClick={() => setPlayMode('anytime')}>💌 On their own, no host</button>
               </div>
             </div>
-            {currentGame.playMode === 'anytime' && (
-              <div style={{ marginBottom: 8 }}>
-                <label style={s.label}>END-OF-GAME LINK (OPTIONAL)</label>
-                <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>A button on everyone's final score screen, e.g. a registry, a photo album, or a shop. Leave blank to skip it.</div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 8 }}>
-                  <input style={s.input} placeholder="Button text, e.g. Make your own" value={theme.endLinkLabel || ''} onChange={e => updateTheme({ endLinkLabel: e.target.value })} />
-                  <input style={s.input} placeholder="https://…" value={theme.endLinkUrl || ''} onChange={e => updateTheme({ endLinkUrl: e.target.value })} />
-                </div>
-              </div>
-            )}
             {currentGame.playMode !== 'anytime' && <div style={{ marginBottom: 8 }}>
               <label style={s.label}>ANSWER REVEAL</label>
               <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>Auto shows each player the correct answer right after they submit. Manual keeps it hidden for everyone until you reveal it from your dashboard — good for building suspense or stopping players peeking at each other's screens.</div>
@@ -1368,6 +1358,32 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                 value={theme.welcomeMessage}
                 onChange={e => updateTheme({ welcomeMessage: e.target.value })}
               />
+            </div>
+            <div style={{ marginBottom: 8, marginTop: 8 }}>
+              <label style={s.label}>GOODBYE PAGE (OPTIONAL)</label>
+              <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8, lineHeight: 1.5 }}>A last page people can open after the leaderboard: a thank-you, a holiday wish, a photo. Leave it all blank to skip it.</div>
+              <textarea
+                style={{ ...s.textarea, minHeight: 120 }}
+                placeholder={isHolidayTheme(theme)
+                  ? "e.g. Thanks for playing! We hope it made you smile. 🎄\nMerry Christmas and a happy New Year!\n\nLove, Moriah & Corey"
+                  : "e.g. Thanks for playing! We hope you had as much fun as we did. 💛"}
+                value={theme.goodbyeMessage || ''}
+                onChange={e => updateTheme({ goodbyeMessage: e.target.value })}
+              />
+              <div style={{ maxWidth: 260, marginTop: 10 }}>
+                <ImageUploadSlot label="GOODBYE PHOTO" hint="Optional, e.g. a family photo" value={theme.goodbyePhoto || null} onChange={v => updateTheme({ goodbyePhoto: v })} accentColor={c.accent} cropAspect={4 / 3} maxDim={1100} />
+              </div>
+              <div style={{ fontSize: 11, color: c.textFaint, margin: '12px 0 6px' }}>Optional button on that page, e.g. a registry, a photo album, or a shop:</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 8 }}>
+                <input style={s.input} placeholder="Button text, e.g. See our photo album" value={theme.endLinkLabel || ''} onChange={e => updateTheme({ endLinkLabel: e.target.value })} />
+                <input style={s.input} placeholder="https://…" value={theme.endLinkUrl || ''} onChange={e => updateTheme({ endLinkUrl: e.target.value })} />
+              </div>
+              {SHOP_URL && (
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 14, fontSize: 12.5, color: c.textMuted, cursor: 'pointer', lineHeight: 1.45 }}>
+                  <input type="checkbox" checked={theme.showMakeYourOwn !== false} onChange={e => updateTheme({ showMakeYourOwn: e.target.checked })} style={{ marginTop: 2 }} />
+                  <span>Show a small "make your own" link at the very end, so guests who loved it can get their own game.</span>
+                </label>
+              )}
             </div>
 
             <div style={s.section}>

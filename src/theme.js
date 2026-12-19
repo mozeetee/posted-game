@@ -239,6 +239,11 @@ export function getEditionConfig(edition) {
   return EDITIONS[edition] || EDITIONS.posted
 }
 
+// The "make your own" blurb at the very end of every game (hosts can turn it
+// off in Customize). Hidden everywhere until SHOP_URL is filled in.
+export const SHOP_URL = 'https://mozees.etsy.com'
+export const MAKE_YOUR_OWN_LINE = 'Loved this? Make a game about your own people, for any occasion.'
+
 // Holiday outfits on the characters: on when the host picks them, or
 // automatically for games using the Cozy Christmas colors (unless turned off).
 export function isHolidayTheme(theme) {

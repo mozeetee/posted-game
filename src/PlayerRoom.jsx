@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from './supabase'
-import { getTheme, ensureGoogleFont, withAlpha, contrastColor, getBrandParts, questionPoints, totalPoints, isHolidayTheme } from './theme'
+import { getTheme, ensureGoogleFont, withAlpha, contrastColor, getBrandParts, questionPoints, totalPoints, isHolidayTheme, SHOP_URL, MAKE_YOUR_OWN_LINE } from './theme'
 import { Avatar, AVATARS, avatarRing } from './Avatar'
 
 const WRONG = '#c0553a' // warm brick red for "incorrect" — reads on the oat paper
@@ -629,6 +629,39 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
     )
   }
 
+  // ── GOODBYE (optional page after the leaderboard) ─────────────────────────
+  const endLinkOk = /^https?:\/\//i.test((theme.endLinkUrl || '').trim())
+  const hasGoodbye = !!(theme.goodbyeMessage?.trim() || theme.goodbyePhoto || endLinkOk)
+  const showMakeYourOwn = !!SHOP_URL && theme.showMakeYourOwn !== false
+  const goodbyeFrom = (game?.brideName || '').trim()
+  const makeYourOwn = showMakeYourOwn && (
+    <div style={{ marginTop: 26, padding: '16px 16px 14px', borderRadius: 14, border: `1px dashed ${withAlpha(theme.textColor, 0.2)}`, textAlign: 'center' }}>
+      <div style={{ fontSize: 13.5, lineHeight: 1.5, color: withAlpha(theme.textColor, 0.75), marginBottom: 10 }}>{MAKE_YOUR_OWN_LINE}</div>
+      <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', padding: '9px 18px', borderRadius: 22, border: `1.5px solid ${theme.primaryColor}`, color: theme.primaryColor, fontWeight: 800, fontSize: 13.5, textDecoration: 'none' }}>Make your own →</a>
+    </div>
+  )
+
+  if (phase === 'goodbye' && game) {
+    return wrapMock(
+      <ThemedPage theme={theme}>
+        <div style={p.card}>
+          <div style={p.eyebrow}>Thanks for playing</div>
+          {theme.goodbyePhoto && <img src={theme.goodbyePhoto} alt="" style={{ width: '100%', borderRadius: 16, display: 'block', margin: '8px 0 18px', boxShadow: `0 10px 24px -14px ${withAlpha(theme.textColor, 0.6)}` }} />}
+          {theme.goodbyeMessage?.trim() && (
+            <div style={{ fontSize: 16.5, lineHeight: 1.6, color: theme.textColor, whiteSpace: 'pre-line', textAlign: 'center', margin: '6px 4px 22px' }}>{theme.goodbyeMessage.trim()}</div>
+          )}
+          {endLinkOk && (
+            <a href={theme.endLinkUrl.trim()} target="_blank" rel="noopener noreferrer" style={{ ...p.joinBtn, display: 'block', textAlign: 'center', textDecoration: 'none', boxSizing: 'border-box' }}>
+              {theme.endLinkLabel?.trim() || 'Learn more'} →
+            </a>
+          )}
+          {makeYourOwn}
+          <button style={{ background: 'none', border: 'none', color: withAlpha(theme.textColor, 0.55), fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'block', margin: '22px auto 0', fontFamily: 'inherit' }} onClick={() => { setPhase('finished'); window.scrollTo(0, 0) }}>← Back to the leaderboard</button>
+        </div>
+      </ThemedPage>
+    )
+  }
+
   // ── FINISHED ──────────────────────────────────────────────────────────────
   if (phase === 'finished' && game) {
     const myScore = computeMyScore()
@@ -664,11 +697,6 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
           </div>
           <div style={{ textAlign: 'center', fontFamily: theme.headingFont, fontWeight: 600, color: theme.textColor, fontSize: 24, marginTop: 12 }}>{headline}</div>
           <div style={{ textAlign: 'center', fontSize: 13, color: withAlpha(theme.textColor, 0.6), marginTop: 6, marginBottom: 26 }}>{rankLine}</div>
-          {/^https?:\/\//i.test((theme.endLinkUrl || '').trim()) && (
-            <a href={theme.endLinkUrl.trim()} target="_blank" rel="noopener noreferrer" style={{ ...p.joinBtn, display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: -8, marginBottom: 26, boxSizing: 'border-box' }}>
-              {theme.endLinkLabel?.trim() || 'Learn more'} →
-            </a>
-          )}
 
           <div style={p.lbBox}>
             <div style={p.lbHead}>{anytime ? 'Leaderboard so far' : 'Final standings'}</div>
@@ -685,6 +713,11 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
               )
             })}
           </div>
+          {hasGoodbye && (
+            <button style={{ ...p.joinBtn, marginTop: -6, marginBottom: 28 }} onClick={() => { setPhase('goodbye'); window.scrollTo(0, 0) }}>
+              💌 {goodbyeFrom ? `A note from ${goodbyeFrom}` : 'One last thing'} →
+            </button>
+          )}
           <div>
             <div style={p.lbHead}>Your answers</div>
             {game.questions.map((q, i) => {
@@ -702,6 +735,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
               )
             })}
           </div>
+          {!hasGoodbye && makeYourOwn}
         </div>
       </ThemedPage>
     )
