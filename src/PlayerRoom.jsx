@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from './supabase'
-import { getTheme, ensureGoogleFont, withAlpha, contrastColor, getBrandParts } from './theme'
+import { getTheme, ensureGoogleFont, withAlpha, contrastColor, getBrandParts, questionPoints, totalPoints, isHolidayTheme } from './theme'
 import { Avatar, AVATARS, avatarRing } from './Avatar'
 
 const WRONG = '#c0553a' // warm brick red for "incorrect" — reads on the oat paper
@@ -41,6 +41,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
   const gameRef = useRef(null)
 
   const theme = getTheme(game)
+  const holidayAvatars = isHolidayTheme(theme)
   const accent = theme.accentColor || theme.secondaryColor
   const p = buildPlayerStyles(theme)
   // Play anytime: no host driving. Each player moves through the questions on
@@ -74,7 +75,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
     Object.entries(game?.answers || {}).forEach(([key, answer]) => {
       const [pName, qIdxStr] = key.split(':::')
       const q = game.questions[parseInt(qIdxStr)]
-      if (q && answer === q.author) scores[pName] = (scores[pName] || 0) + 1
+      if (q && answer === q.author) scores[pName] = (scores[pName] || 0) + questionPoints(q)
     })
     return Object.entries(scores).sort((a, b) => b[1] - a[1])
   }
@@ -311,10 +312,14 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
     // Correctness is stored at submit time so the server can total scores
     // without ever reading the big game blob.
     const q = game.questions[game.currentQuestion]
-    const { error: subErr } = await supabase.from('answers').upsert(
-      { game_id: gameId, player_name: playerName.trim(), question_idx: game.currentQuestion, answer, correct: answer === q?.author },
-      { onConflict: 'game_id,player_name,question_idx' }
-    )
+    // `points` lets bonus questions count extra in the server-side totals. If
+    // this database hasn't added the column yet, save without it (counts as 1).
+    const row = { game_id: gameId, player_name: playerName.trim(), question_idx: game.currentQuestion, answer, correct: answer === q?.author, points: questionPoints(q) }
+    let { error: subErr } = await supabase.from('answers').upsert(row, { onConflict: 'game_id,player_name,question_idx' })
+    if (subErr && /points/i.test(subErr.message || '')) {
+      const { points, ...plain } = row
+      ;({ error: subErr } = await supabase.from('answers').upsert(plain, { onConflict: 'game_id,player_name,question_idx' }))
+    }
     if (subErr) {
       setSubmitted(false)
       setSelectedAnswer(null)
@@ -412,7 +417,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '7px 6px', borderRadius: 12, background: highlight ? withAlpha(theme.primaryColor, 0.1) : 'transparent' }}>
         {left}
-        <Avatar id={avatarFor(name)} fallback={name} ringColor={avatarRing(name)} size={size} />
+        <Avatar holiday={holidayAvatars} id={avatarFor(name)} fallback={name} ringColor={avatarRing(name)} size={size} />
         <span style={{ flex: 1, fontSize: 13.5, fontWeight: 700, color: highlight ? theme.primaryColor : theme.textColor }}>{name}</span>
         {right}
       </div>
@@ -440,7 +445,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
                 title={a.name}
                 style={{ ...p.avCell, borderColor: on ? theme.primaryColor : withAlpha(theme.textColor, 0.1), boxShadow: on ? `0 0 0 3px ${withAlpha(theme.primaryColor, 0.15)}` : 'none' }}
               >
-                <Avatar id={a.id} size={44} />
+                <Avatar holiday={holidayAvatars} id={a.id} size={44} />
               </button>
             )
           })}
@@ -475,7 +480,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
             const me = pl.name === playerName
             return (
               <div key={pl.name} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '5px 12px 5px 5px', border: `1.5px solid ${me ? theme.primaryColor : withAlpha(theme.textColor, 0.12)}`, background: me ? withAlpha(theme.primaryColor, 0.08) : theme.cardColor, borderRadius: 22, fontSize: 12.5, fontWeight: 700, color: me ? theme.primaryColor : theme.textColor }}>
-                <Avatar id={avatarFor(pl.name)} fallback={pl.name} ringColor={avatarRing(pl.name)} size={24} />
+                <Avatar holiday={holidayAvatars} id={avatarFor(pl.name)} fallback={pl.name} ringColor={avatarRing(pl.name)} size={24} />
                 {pl.name}
               </div>
             )
@@ -505,7 +510,9 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
             </div>
           </div>
           <div style={p.bubble}>
-            <div style={p.qEyebrow}>{q.questionLabel?.trim() || theme.questionLabel}</div>
+            {q.bonus
+              ? <div style={{ ...p.qEyebrow, display: 'inline-block', background: theme.accentColor, color: contrastColor(theme.accentColor), padding: '4px 10px', borderRadius: 20 }}>⭐ Bonus question · worth {questionPoints(q)} points</div>
+              : <div style={p.qEyebrow}>{q.questionLabel?.trim() || theme.questionLabel}</div>}
             {q.questionImage && <img src={q.questionImage} alt="" style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 12, marginBottom: 12, display: 'block' }} />}
             <div style={p.postText}>{q.post}</div>
           </div>
@@ -530,7 +537,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
           </div>
           {submitted && revealed && (
             <div style={{ ...p.feedback, background: isCorrect ? withAlpha(theme.secondaryColor, 0.14) : withAlpha(WRONG, 0.12), color: isCorrect ? theme.secondaryColor : WRONG }}>
-              {isCorrect ? '🎉 Yes, that was it! +1 point' : `Nope, it wasn't ${selectedAnswer}. It was ${q.author}!`}
+              {isCorrect ? `🎉 Yes, that was it! +${questionPoints(q)} point${questionPoints(q) !== 1 ? 's' : ''}` : `Nope, it wasn't ${selectedAnswer}. It was ${q.author}!`}
             </div>
           )}
           {submitted && !revealed && (
@@ -630,8 +637,8 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
     const rankOf = score => 1 + allScores.filter(([, sc]) => sc > score).length
     const myRank = rankOf(myScore)
     const tied = allScores.filter(([n, sc]) => sc === myScore && n !== playerName).length > 0
-    const total = game.questions.length
-    const stillPlaying = name => anytime && !isMock && answeredCount[name] != null && answeredCount[name] < total
+    const total = totalPoints(game.questions)
+    const stillPlaying = name => anytime && !isMock && answeredCount[name] != null && answeredCount[name] < game.questions.length
     const ratio = total ? myScore / total : 0
     const headline = ratio >= 0.9 ? 'You really know them!' : ratio >= 0.7 ? 'Nicely done!' : ratio >= 0.5 ? 'Not bad at all!' : ratio >= 0.3 ? 'A few got you!' : 'It\'s the taking part that counts!'
     const rankLine = anytime
@@ -649,7 +656,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
               const [t, r, b] = pos.split(' ')
               return <span key={i} style={{ position: 'absolute', top: t !== 'auto' ? t : undefined, right: r !== 'auto' ? r : undefined, bottom: b !== 'auto' ? b : undefined, color: accent, fontSize: 13 }}>✦</span>
             })}
-            <Avatar id={selectedAvatar} size={104} style={{ border: `3px solid ${avatarRing(playerName) || theme.cardColor}`, boxShadow: `0 8px 20px -10px ${withAlpha(theme.textColor, 0.5)}` }} />
+            <Avatar holiday={holidayAvatars} id={selectedAvatar} size={104} style={{ border: `3px solid ${avatarRing(playerName) || theme.cardColor}`, boxShadow: `0 8px 20px -10px ${withAlpha(theme.textColor, 0.5)}` }} />
           </div>
           <div style={{ ...p.eyebrow, marginTop: 16, marginBottom: 2 }}>Your score</div>
           <div style={{ textAlign: 'center', fontFamily: theme.headingFont, fontWeight: 600, color: theme.primaryColor, fontSize: 44, lineHeight: 1 }}>
@@ -671,7 +678,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
                 <PlayerRow key={name} name={name} highlight={name === playerName} size={32}
                   left={<span style={{ width: 26, textAlign: 'center', fontSize: 15 }}>{['🏆', '🥈', '🥉'][place - 1] || `#${place}`}</span>}
                   right={<span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {stillPlaying(name) && <span style={{ fontSize: 11, fontWeight: 700, color: withAlpha(theme.textColor, 0.45) }}>playing… {answeredCount[name]}/{total}</span>}
+                    {stillPlaying(name) && <span style={{ fontSize: 11, fontWeight: 700, color: withAlpha(theme.textColor, 0.45) }}>playing… {answeredCount[name]}/{game.questions.length}</span>}
                     <span style={{ fontSize: 13, fontWeight: 800, color: theme.primaryColor }}>{score} pt{score !== 1 ? 's' : ''}</span>
                   </span>}
                 />
@@ -689,7 +696,7 @@ export default function PlayerRoom({ gameId, initialName = '', mockGame = null, 
                   {q.revealImage && <img src={q.revealImage} alt="" style={{ width: 120, aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 10, marginBottom: 6, display: 'block' }} />}
                   {q.revealNote?.trim() && <div style={{ fontSize: 12.5, lineHeight: 1.5, color: withAlpha(theme.textColor, 0.7), whiteSpace: 'pre-line', marginBottom: 6 }}>{q.revealNote.trim()}</div>}
                   <div style={{ fontSize: 12.5, fontWeight: 800, color: correct ? theme.secondaryColor : WRONG }}>
-                    {correct ? '✓' : '✕'} {myAns || '—'} {!correct && `· it was ${q.author}`}
+                    {correct ? '✓' : '✕'} {myAns || '—'} {!correct && `· it was ${q.author}`}{q.bonus && correct ? ` · +${questionPoints(q)} bonus` : ''}
                   </div>
                 </div>
               )
