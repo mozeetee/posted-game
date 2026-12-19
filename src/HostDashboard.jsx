@@ -2,10 +2,10 @@ import { useState, useEffect, useRef, createElement } from 'react'
 import { supabase } from './supabase'
 import { ImageUploadSlot } from './ImageUpload'
 import { compressImage, readFileAsDataUrl } from './ImageUpload'
-import { DEFAULT_THEME, THEME_PRESETS, FONT_OPTIONS, getTheme, ensureGoogleFont, withAlpha, contrastColor, BRAND_NAME, BRAND_TAGLINE, EDITIONS, getEditionConfig, getBrandParts, HOLIDAY_CARD_QUESTIONS, BRIDE_SAMPLE_QUESTIONS } from './theme'
+import { DEFAULT_THEME, THEME_PRESETS, FONT_OPTIONS, getTheme, ensureGoogleFont, withAlpha, contrastColor, BRAND_NAME, BRAND_TAGLINE, EDITIONS, getEditionConfig, getBrandParts, HOLIDAY_CARD_QUESTIONS, BRIDE_SAMPLE_QUESTIONS, BONUS_POINT_OPTIONS, questionPoints, isHolidayTheme } from './theme'
 import PlayerRoom from './PlayerRoom'
 import { previewCard, resolvePreview, fillNames, PREVIEW_LAYOUTS, PREVIEW_DECOR, PREVIEW_MESSAGES, CARD_W, CARD_H } from './previewCard'
-import { Avatar, avatarRing } from './Avatar'
+import { Avatar, avatarRing, AVATARS } from './Avatar'
 import { BUZZER_PRESETS } from './buzzer/presets'
 
 const DASH_MODE_KEY = 'wpt_dash_mode'
@@ -81,6 +81,8 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
   const [liveAnswers, setLiveAnswers] = useState({})
   const [livePlayers, setLivePlayers] = useState([])
   const [openPhotos, setOpenPhotos] = useState({}) // Build Trivia: which questions show their photo slots
+  const holidayAvatars = isHolidayTheme(getTheme(currentGame))
+  const [msgCopied, setMsgCopied] = useState(false)
   const [liveAvatars, setLiveAvatars] = useState({}) // player_name -> avatar id
   const [liveTotals, setLiveTotals] = useState([])
   const [answersExist, setAnswersExist] = useState(false)
@@ -339,7 +341,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
     // Deep-clone the starter questions so edits don't mutate the shared samples.
     const questions = cfg.sampleQuestions.map(q => ({ ...q, choices: [...(q.choices || [])] }))
     const base = {
-      id, title: '', hostKey: generateHostKey(), edition, theme: { ...cfg.defaultTheme },
+      id, title: '', hostKey: generateHostKey(), edition, theme: { ...(cfg.newGameTheme || cfg.defaultTheme) },
       questions, players: [], status: 'lobby', currentQuestion: 0, createdAt: Date.now(),
       answers: {}, revealMode: 'auto',
     }
@@ -513,6 +515,22 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
   function updateChoice(i, val) {
     const c = [...newPost.choices]; c[i] = val
     setNewPost(p => ({ ...p, choices: c }))
+  }
+
+  // Ready-to-paste text for the no-host "send it out" box.
+  function shareMessage() {
+    const names = (currentGame?.brideName || '').trim()
+    if (isHolidayTheme(getTheme(currentGame))) {
+      return currentGame?.honoree === 'self'
+        ? `We skipped the paper cards this year! 🎄 Take our little quiz and see how well you know our year.${names ? ` Love, ${names}` : ''}`
+        : `How well do you know ${names || 'them'}? 🎄 Take the holiday quiz and see how you stack up.`
+    }
+    return currentGame?.honoree === 'self'
+      ? `How well do you know ${names ? names : 'us'}? Take the quiz and see where you land on the leaderboard!`
+      : `How well do you know ${names || 'them'}? Take the quiz and see where you land on the leaderboard!`
+  }
+  async function copyShareMessage() {
+    try { await navigator.clipboard.writeText(`${shareMessage()}\n${getGameLink(currentGame.id)}`); setMsgCopied(true); setTimeout(() => setMsgCopied(false), 2000) } catch {}
   }
 
   function getGameLink(gameId) {
@@ -736,6 +754,18 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
     })
   }
 
+  // Insert a bonus follow-up right after a question (e.g. "How old did we
+  // turn?" then "Bonus: what did we each do for our birthdays?").
+  function addBonusAfter(qId) {
+    setCurrentGame(g => {
+      const i = g.questions.findIndex(q => q.id === qId)
+      const base = g.questions[i]
+      const bonus = { id: Date.now(), round: base?.round || '', post: 'Bonus: ', author: '', choices: ['', '', '', ''], questionImage: null, revealImage: null, bonus: true, points: 2 }
+      const qs = [...g.questions]; qs.splice(i + 1, 0, bonus)
+      return { ...g, questions: qs }
+    })
+  }
+
   function setQuestionImage(qId, key, val) {
     setCurrentGame(g => ({ ...g, questions: g.questions.map(q => q.id === qId ? { ...q, [key]: val } : q) }))
   }
@@ -943,10 +973,10 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
           <>
             <div style={{ marginBottom: 20 }}>
               <label style={s.label}>GAME TITLE</label>
-              <input style={s.input} placeholder="e.g. Sarah's Bridal Shower 🎉" value={gameTitle} onChange={e => setGameTitle(e.target.value)} />
+              <input style={s.input} placeholder="e.g. Merry Christmas from Us!" value={gameTitle} onChange={e => setGameTitle(e.target.value)} />
             </div>
             <div style={{ marginBottom: 20 }}>
-              <label style={s.label}>WHO'S THE GUEST OF HONOR?</label>
+              <label style={s.label}>WHO IS THIS TRIVIA GAME ABOUT?</label>
               <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>Making a quiz about someone else (a bride, a birthday friend)? Send them a survey. Making one about yourself, like a holiday card or "how well do you know me?" Just fill in your own answers.</div>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button style={{ ...s.revealModeBtn, ...(!isSelf ? s.revealModeBtnOn : {}) }} onClick={() => setCurrentGame(g => ({ ...g, honoree: 'other' }))}>💌 Someone else</button>
@@ -954,8 +984,8 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
               </div>
             </div>
             <div style={{ marginBottom: 20 }}>
-              <label style={s.label}>{isSelf ? 'YOUR NAME (OR NAMES)' : "GUEST OF HONOR'S NAME"}</label>
-              <input style={s.input} placeholder={isSelf ? 'e.g. Maya & Noah' : 'e.g. Sarah'} value={currentGame.brideName || ''} onChange={e => setCurrentGame(g => ({ ...g, brideName: e.target.value }))} />
+              <label style={s.label}>{isSelf ? 'YOUR NAME (OR NAMES)' : 'THEIR NAME (OR NAMES)'}</label>
+              <input style={s.input} placeholder={isSelf ? 'e.g. Moriah & Corey' : 'e.g. Sarah'} value={currentGame.brideName || ''} onChange={e => setCurrentGame(g => ({ ...g, brideName: e.target.value }))} />
             </div>
             <div style={{ marginBottom: 20 }}>
               <label style={s.label}>HOW WILL PEOPLE PLAY?</label>
@@ -994,9 +1024,16 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
             <div style={s.section}>
               <h2 style={s.sectionTitle}>{isSelf ? 'YOUR QUESTIONS' : 'SURVEY QUESTIONS'} ({currentGame.questions.length})</h2>
               <div style={{ fontSize: 11, color: c.textFaint, marginBottom: 16, lineHeight: 1.5 }}>{isSelf ? "Pick the questions people will guess. Reword, remove, or add your own, then fill in your real answers (and some wrong ones) in Build Trivia. Rounds just group them into sections." : 'These are what your guest of honor answers. Reword, remove, or add your own. Rounds just group them into sections.'}</div>
+              <div style={{ background: withAlpha(c.accent, 0.07), border: `1px solid ${withAlpha(c.accent, 0.25)}`, borderRadius: 12, padding: '14px 16px', marginBottom: 18 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: c.text }}>🎄 Making a virtual holiday card?</div>
+                  <button style={{ ...s.copyBtn, whiteSpace: 'nowrap' }} onClick={addHolidayPack}>Use the holiday card questions</button>
+                </div>
+                <div style={{ fontSize: 11.5, color: c.textMuted, marginTop: 6, lineHeight: 1.5 }}>Swaps these starter questions for a year-in-review quiz about you: trips, the dogs, Christmas at your house, who's more likely to… You can still reword or remove any of them.</div>
+              </div>
               {currentGame.questions.map((q, i) => (
                 <div key={q.id} style={s.qRow}>
-                  <div style={s.qNum}>{q.round ? q.round : `Q${i + 1}`}</div>
+                  <div style={s.qNum}>{q.bonus ? `⭐ Bonus` : q.round ? q.round : `Q${i + 1}`}</div>
                   <div style={{ flex: 1 }}>
                     <textarea style={{ ...s.textarea, minHeight: 48, marginBottom: 0 }} value={q.post} onChange={e => updateBridePrompt(q.id, e.target.value)} />
                   </div>
@@ -1007,11 +1044,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                   <button style={s.x} onClick={() => removeQuestion(q.id)}>✕</button>
                 </div>
               ))}
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
-                <button style={s.editBtn} onClick={addBridePrompt}>＋ Add a question</button>
-                <button style={s.editBtn} onClick={addHolidayPack}>🎄 Holiday card questions</button>
-              </div>
-              <div style={{ fontSize: 11, color: c.textFaint, marginTop: 8, lineHeight: 1.5 }}>Skipping the Christmas cards this year? The holiday pack turns this into a year-in-review quiz about you (trips, the dogs, Christmas at your house, who's more likely to…). Pair it with the Cozy Christmas look in Customize, and add photos in Build Trivia.</div>
+              <button style={{ ...s.editBtn, marginTop: 6 }} onClick={addBridePrompt}>＋ Add a question</button>
             </div>
             {isSelf
               ? <button style={{ ...s.bigBtn, marginTop: 24 }} onClick={() => setActiveTab('questions')}>Next: fill in your answers →</button>
@@ -1044,7 +1077,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                 return (
                   <div key={q.id} style={{ ...s.qRow, flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                      <div style={s.qNum}>Q{i + 1}</div>
+                      <div style={s.qNum}>{q.bonus ? '⭐' : ''}Q{i + 1}</div>
                       <textarea style={{ ...s.textarea, minHeight: 44, marginBottom: 0, flex: 1 }} value={q.post} placeholder="Type the question…" onChange={e => updateBridePrompt(q.id, e.target.value)} />
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <button style={{ ...s.arrowBtn, opacity: i === 0 ? 0.25 : 1 }} disabled={i === 0} onClick={() => moveQuestion(i, -1)} title="Move question up">▲</button>
@@ -1052,6 +1085,16 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                       </div>
                       <button style={s.x} onClick={() => removeQuestion(q.id)} title="Remove question">✕</button>
                     </div>
+                    {q.bonus && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', background: withAlpha(c.accent, 0.08), border: `1px solid ${withAlpha(c.accent, 0.3)}`, borderRadius: 10, padding: '8px 12px' }}>
+                        <span style={{ fontSize: 12, fontWeight: 800, color: c.accent }}>⭐ BONUS QUESTION</span>
+                        <span style={{ fontSize: 12, color: c.textMuted }}>worth</span>
+                        {BONUS_POINT_OPTIONS.map(n => (
+                          <button key={n} style={{ ...s.ghost, padding: '3px 10px', borderRadius: 14, border: `1px solid ${questionPoints(q) === n ? c.accent : c.border}`, background: questionPoints(q) === n ? withAlpha(c.accent, 0.15) : 'none', color: questionPoints(q) === n ? c.accent : c.textMuted, fontWeight: 700 }} onClick={() => setQuestionImage(q.id, 'points', n)}>{n} pts</button>
+                        ))}
+                        <button style={{ ...s.ghost, marginLeft: 'auto', fontSize: 11 }} onClick={() => setQuestionImage(q.id, 'bonus', false)}>Make it a normal question</button>
+                      </div>
+                    )}
                     {q.brideSurveyId && <span style={{ ...chip(c.success), alignSelf: 'flex-start' }}>💡 their own question</span>}
                     {q.passedByBride && !correctSet && <span style={{ ...chip(c.accent), alignSelf: 'flex-start' }}>⤼ they passed, fill it in or remove it</span>}
 
@@ -1076,6 +1119,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                       {choices.length < 6 && <button style={s.ghost} onClick={() => addBrideChoice(q.id)}>＋ Add answer</button>}
                       <button style={s.ghost} onClick={() => shuffleBrideChoices(q.id)}>🔀 Shuffle order</button>
+                      {!q.bonus && <button style={s.ghost} onClick={() => addBonusAfter(q.id)} title="Add a bonus question right after this one">⭐ Add bonus follow-up</button>}
                       <button style={s.ghost} onClick={() => setOpenPhotos(o => ({ ...o, [q.id]: !photosOpen }))}>📷 {photosOpen ? 'Hide photos & story' : (q.questionImage || q.revealImage || q.revealNote) ? 'Photos & story ✓' : 'Add photos & story'}</button>
                     </div>
                     {photosOpen && (
@@ -1317,7 +1361,9 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
               <div style={{ fontSize: 11, color: c.textFaint, marginTop: -4, marginBottom: 8 }}>{currentGame.playMode === 'anytime' ? 'Shown on the first screen, like the note inside a card. Leave blank to skip it. Line breaks are kept.' : 'Shown to players while they wait in the lobby for you to start. Leave blank to skip it. Line breaks are kept.'}</div>
               <textarea
                 style={{ ...s.textarea, minHeight: 160 }}
-                placeholder={"e.g. Welcome to That's So Them 🏕️\nLani's Camp Bach Edition\n\nGet ready to get to know each other a little better..."}
+                placeholder={currentGame.edition === 'bride'
+                  ? "e.g. Skipping the paper cards this year! 🎄\nSee how well you know our year.\n\nLove, Moriah & Corey"
+                  : "e.g. Welcome to the party! 🎉\nGet ready to find out how well you really know each other..."}
                 value={theme.welcomeMessage}
                 onChange={e => updateTheme({ welcomeMessage: e.target.value })}
               />
@@ -1337,6 +1383,18 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                     <span style={{ fontSize: 11, color: c.textMuted, textAlign: 'center' }}>{preset.label}</span>
                   </button>
                 ))}
+              </div>
+            </div>
+
+            <div style={s.section}>
+              <h2 style={s.sectionTitle}>CHARACTERS</h2>
+              <div style={{ fontSize: 11, color: c.textFaint, marginTop: -6, marginBottom: 10 }}>The creatures players pick when they join. Holiday outfits come on automatically with the Cozy Christmas look.</div>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                <button style={{ ...s.revealModeBtn, ...(!isHolidayTheme(theme) ? s.revealModeBtnOn : {}) }} onClick={() => updateTheme({ avatarStyle: 'classic' })}>Classic</button>
+                <button style={{ ...s.revealModeBtn, ...(isHolidayTheme(theme) ? s.revealModeBtnOn : {}) }} onClick={() => updateTheme({ avatarStyle: 'holiday' })}>🎄 Holiday outfits</button>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                {AVATARS.map(a => <Avatar key={a.id} id={a.id} size={40} holiday={isHolidayTheme(theme)} />)}
               </div>
             </div>
 
@@ -1478,7 +1536,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
             <h2 style={s.sectionTitle}>PREVIEW</h2>
             {currentGame.questions.map((q, i) => (
               <div key={q.id} style={s.prevCard}>
-                <div style={{ fontSize: 10, letterSpacing: 2, color: c.textFaint, marginBottom: 10 }}>Question {i + 1}</div>
+                <div style={{ fontSize: 10, letterSpacing: 2, color: q.bonus ? c.accent : c.textFaint, fontWeight: q.bonus ? 800 : 400, marginBottom: 10 }}>Question {i + 1}{q.bonus ? ` · ⭐ BONUS, WORTH ${questionPoints(q)} POINTS` : ''}</div>
                 {q.questionImage && <img src={q.questionImage} alt="" style={{ width: '100%', maxWidth: 400, aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 6, marginBottom: 12, border: `1px solid ${withAlpha(c.accent, 0.2)}`, display: 'block' }} />}
                 <div style={s.prevPost}>"{q.post}"</div>
                 <div style={{ textAlign: 'center', fontSize: 10, letterSpacing: 2, color: c.textFaint, marginBottom: 10 }}>{theme.questionLabel}</div>
@@ -1498,6 +1556,12 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
               </div>
             ))}
           </div>
+        )}
+
+        {['customize', 'textpreview', 'preview'].includes(activeTab) && (
+          <button style={{ ...s.bigBtn, opacity: (!gameTitle.trim()) ? 0.4 : 1, marginTop: 28 }} onClick={goToManage} disabled={!gameTitle.trim()}>
+            {currentGame.playMode === 'anytime' ? 'All done? Get your link to send →' : (isPublished ? 'Go to Share & Manage →' : 'Save & Get Share Link →')}
+          </button>
         )}
       </div>
     </div>
@@ -1537,9 +1601,27 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
             <button style={s.modeToggle} onClick={toggleDashMode} title="Toggle light/dark mode">{dashMode === 'dark' ? '☀️' : '🌙'}</button>
           </div>
           <div style={s.shareBox}>
-            <div style={{ fontSize: 10, letterSpacing: 2, color: c.accent, marginBottom: 6 }}>SHARE WITH PLAYERS</div>
-            <div style={{ fontSize: 12, color: c.textMuted, wordBreak: 'break-all', marginBottom: 10, lineHeight: 1.5 }}>{getGameLink(currentGame.id)}</div>
-            <button style={s.copyBtn} onClick={() => copyLink(currentGame.id)}>{copied ? '✓ Copied!' : 'Copy Link'}</button>
+            {currentGame.playMode === 'anytime' ? (
+              <>
+                <div style={{ fontSize: 10, letterSpacing: 2, color: c.accent, marginBottom: 6 }}>💌 SEND IT TO YOUR FRIENDS & FAMILY</div>
+                <div style={{ fontSize: 13, color: c.textMuted, marginBottom: 12, lineHeight: 1.55 }}>Text it, email it, or post it. Everyone uses this same link, and each person plays on their own time.</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                  {typeof navigator !== 'undefined' && navigator.share && (
+                    <button style={s.copyBtn} onClick={() => navigator.share({ text: shareMessage(), url: getGameLink(currentGame.id) }).catch(() => {})}>📤 Send…</button>
+                  )}
+                  <button style={s.copyBtn} onClick={() => copyLink(currentGame.id)}>{copied ? '✓ Copied!' : '🔗 Copy link'}</button>
+                  <button style={{ ...s.copyBtn, background: 'none', color: c.accent, border: `1px solid ${withAlpha(c.accent, 0.4)}` }} onClick={copyShareMessage}>{msgCopied ? '✓ Copied!' : '💬 Copy a message + link'}</button>
+                </div>
+                <div style={{ fontSize: 12, color: c.text, background: withAlpha(c.accent, 0.05), border: `1px dashed ${withAlpha(c.accent, 0.3)}`, borderRadius: 10, padding: '10px 12px', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{shareMessage()}{'\n'}{getGameLink(currentGame.id)}</div>
+                <div style={{ fontSize: 11, color: c.textFaint, marginTop: 8, lineHeight: 1.5 }}>Paste it into a group text, Instagram story, or email. {currentGame.linkPreview?.enabled ? 'Your custom picture shows up under the link in texts.' : <>Want your names on the picture that shows in texts? Set it up in <button style={{ ...s.ghost, padding: 0, textDecoration: 'underline', color: c.accent }} onClick={() => { setActiveTab('textpreview'); setScreen('create') }}>Text Preview</button>.</>}</div>
+              </>
+            ) : (
+              <>
+                <div style={{ fontSize: 10, letterSpacing: 2, color: c.accent, marginBottom: 6 }}>SHARE WITH PLAYERS</div>
+                <div style={{ fontSize: 12, color: c.textMuted, wordBreak: 'break-all', marginBottom: 10, lineHeight: 1.5 }}>{getGameLink(currentGame.id)}</div>
+                <button style={s.copyBtn} onClick={() => copyLink(currentGame.id)}>{copied ? '✓ Copied!' : 'Copy Link'}</button>
+              </>
+            )}
             <div style={{ marginTop: 16, paddingTop: 14, borderTop: `1px solid ${withAlpha(c.accent, 0.13)}` }}>
               <div style={{ fontSize: 10, letterSpacing: 2, color: c.accent, marginBottom: 6 }}>PERSONALIZED LINK</div>
               <div style={{ fontSize: 11, color: c.textFaint, marginBottom: 10 }}>Type a guest's name to make a link that pre-fills it on their join screen.</div>
@@ -1638,7 +1720,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
                   {livePlayers.map(p => (
                     <div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '5px 13px 5px 5px', border: `1px solid ${c.border}`, borderRadius: 22, fontSize: 12.5, fontWeight: 700, color: c.textDim }}>
-                      <Avatar id={liveAvatars[p.name]} fallback={p.name} ringColor={avatarRing(p.name)} size={22} />
+                      <Avatar holiday={holidayAvatars} id={liveAvatars[p.name]} fallback={p.name} ringColor={avatarRing(p.name)} size={22} />
                       {p.name}
                     </div>
                   ))}
@@ -1657,7 +1739,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
               {livePlayers.map(p => (
                 <div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '5px 13px 5px 5px', border: `1px solid ${answeredPlayers.has(p.name) ? c.success : c.border}`, borderRadius: 22, fontSize: 12.5, fontWeight: 700, color: c.textDim, transition: 'border-color 0.3s' }}>
-                  <Avatar id={liveAvatars[p.name]} fallback={p.name} ringColor={avatarRing(p.name)} size={22} />
+                  <Avatar holiday={holidayAvatars} id={liveAvatars[p.name]} fallback={p.name} ringColor={avatarRing(p.name)} size={22} />
                   {p.name}{answeredPlayers.has(p.name) && <span style={{ color: c.success }}> ✓</span>}
                 </div>
               ))}
@@ -1687,13 +1769,13 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
                       const correct = liveAnswers[`${pl.name}:::${qIdx}`] === q.author
                       return (
                         <span key={pl.name} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 12px 4px 4px', borderRadius: 20, fontSize: 12, fontWeight: 700, border: `1px solid ${correct ? withAlpha(c.success, 0.53) : withAlpha(c.danger, 0.53)}`, background: correct ? withAlpha(c.success, 0.08) : withAlpha(c.danger, 0.08), color: c.textDim }}>
-                          <Avatar id={liveAvatars[pl.name]} fallback={pl.name} ringColor={avatarRing(pl.name)} size={20} /> {correct ? '✅' : '❌'} {pl.name}
+                          <Avatar holiday={holidayAvatars} id={liveAvatars[pl.name]} fallback={pl.name} ringColor={avatarRing(pl.name)} size={20} /> {correct ? '✅' : '❌'} {pl.name}
                         </span>
                       )
                     })}
                     {livePlayers.filter(pl => !answeredPlayers.has(pl.name)).map(pl => (
                       <span key={pl.name} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 12px 4px 4px', borderRadius: 20, fontSize: 12, fontWeight: 700, border: `1px dashed ${c.border}`, color: c.textFaint }}>
-                        <Avatar id={liveAvatars[pl.name]} fallback={pl.name} ringColor={avatarRing(pl.name)} size={20} /> ⏳ {pl.name}
+                        <Avatar holiday={holidayAvatars} id={liveAvatars[pl.name]} fallback={pl.name} ringColor={avatarRing(pl.name)} size={20} /> ⏳ {pl.name}
                       </span>
                     ))}
                   </div>
@@ -1744,7 +1826,7 @@ export default function HostDashboard({ hostGameId = null, hostAccessKey = '' })
               {scores.map(([name, score], i) => (
                 <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 11, marginBottom: 12 }}>
                   <div style={{ width: 26, fontSize: 16, textAlign: 'center' }}>{['🏆','🥈','🥉'][i] || `#${i+1}`}</div>
-                  <Avatar id={liveAvatars[name]} fallback={name} ringColor={avatarRing(name)} size={30} />
+                  <Avatar holiday={holidayAvatars} id={liveAvatars[name]} fallback={name} ringColor={avatarRing(name)} size={30} />
                   <div style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{name}</div>
                   <div style={{ fontSize: 13, color: c.accent, minWidth: 50, textAlign: 'right' }}>{score} pt{score !== 1 ? 's' : ''}</div>
                   <div style={{ width: 80, height: 4, background: c.borderSoft, borderRadius: 2, overflow: 'hidden' }}>

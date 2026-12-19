@@ -31,6 +31,31 @@ const PATHS = {
   owl: '<path d="M12 14 C12 6 16 8 18 12 M36 14 C36 6 32 8 30 12"/><path d="M11 22 C11 12 18 9 24 9 C30 9 37 12 37 22 C37 32 31 39 24 39 C17 39 11 32 11 22 Z"/><circle cx="19" cy="22" r="4"/><circle cx="29" cy="22" r="4"/><circle cx="19" cy="22" r="1.4" fill="currentColor" stroke="none"/><circle cx="29" cy="22" r="1.4" fill="currentColor" stroke="none"/><path d="M23 27 l1 2 l1 -2 z" fill="currentColor" stroke="none"/>',
 }
 
+// Holiday outfits, drawn over the creature when a game uses the holiday look.
+// Each is placed to fit that creature's shape (a hat where there's room
+// between the ears, otherwise a scarf / bow tie / holly). Fixed festive colors
+// with a thin dark outline so they read on every tint.
+const RED = '#c8373b', WHITE = '#ffffff', GREEN = '#2f7d4f', LINE = '#5a2324'
+const hat = (cx, y, w) =>
+  `<path d="M${cx - w / 2 + 1} ${y} Q${cx - 2} ${y - 14} ${cx + w / 2 + 5} ${y - 12} L${cx + w / 2 - 1} ${y} Z" fill="${RED}" stroke="${LINE}" stroke-width="1.2" stroke-linejoin="round"/>` +
+  `<rect x="${cx - w / 2}" y="${y - 2}" width="${w}" height="5" rx="2.5" fill="${WHITE}" stroke="${LINE}" stroke-width="1.2"/>` +
+  `<circle cx="${cx + w / 2 + 5}" cy="${y - 12}" r="3" fill="${WHITE}" stroke="${LINE}" stroke-width="1.2"/>`
+const scarf = (y, x1, x2) =>
+  `<path d="M${x1} ${y} Q24 ${y + 4} ${x2} ${y} L${x2} ${y + 4.5} Q24 ${y + 8.5} ${x1} ${y + 4.5} Z" fill="${RED}" stroke="${LINE}" stroke-width="1.2" stroke-linejoin="round"/>` +
+  `<path d="M${x2 - 8} ${y + 5} l-1.5 9 l5 0.8 l1.5 -9.2 Z" fill="${RED}" stroke="${LINE}" stroke-width="1.2" stroke-linejoin="round"/>` +
+  `<path d="M${x2 - 9.2} ${y + 9} l4.6 0.8 M${x2 - 9.8} ${y + 12} l4.6 0.8" stroke="${WHITE}" stroke-width="1.3"/>`
+const HOLIDAY = {
+  bear: hat(24, 14, 16),
+  dog: hat(24, 11, 14),
+  pig: hat(24, 13, 12),
+  owl: hat(24, 10, 14),
+  bunny: scarf(36, 14, 34),
+  cat: scarf(35.5, 13.5, 34.5),
+  cow: scarf(35, 15, 33),
+  frog: `<path d="M24 40 L17 36 L17 44 Z M24 40 L31 36 L31 44 Z" fill="${RED}" stroke="${LINE}" stroke-width="1.2" stroke-linejoin="round"/><circle cx="24" cy="40" r="2.2" fill="${RED}" stroke="${LINE}" stroke-width="1.2"/>`,
+  bee: `<path d="M24 16 C19 11 15 13 16 17 C19 18 22 18 24 16 Z M24 16 C29 11 33 13 32 17 C29 18 26 18 24 16 Z" fill="${GREEN}" stroke="#1f4d31" stroke-width="1.1" stroke-linejoin="round"/><circle cx="22.4" cy="17" r="1.9" fill="${RED}" stroke="${LINE}" stroke-width="0.9"/><circle cx="25.6" cy="17" r="1.9" fill="${RED}" stroke="${LINE}" stroke-width="0.9"/>`,
+}
+
 // Resolve an avatar id, tolerating unknown/legacy values (e.g. a retired
 // creature a player picked before this update — they just fall back to a chip).
 export function getAvatar(id) {
@@ -55,7 +80,7 @@ export function avatarRing(name) {
 
 // One avatar. Pass `fallback` (e.g. a name) to render a lettered chip when the
 // player has no avatar yet — so older games and mid-join players still look fine.
-export function Avatar({ id, size = 40, fallback = '', ringColor = null, style = {} }) {
+export function Avatar({ id, size = 40, fallback = '', ringColor = null, style = {}, holiday = false }) {
   const def = getAvatar(id)
   const base = {
     width: size, height: size, borderRadius: '50%', display: 'inline-grid', placeItems: 'center',
@@ -72,8 +97,9 @@ export function Avatar({ id, size = 40, fallback = '', ringColor = null, style =
   }
   return (
     <span style={{ ...base, background: def.tint, color: def.ink }}>
-      <svg viewBox="0 0 48 48" width={Math.round(size * 0.62)} height={Math.round(size * 0.62)} aria-hidden="true">
+      <svg viewBox="0 0 48 48" width={Math.round(size * 0.62)} height={Math.round(size * 0.62)} aria-hidden="true" style={{ overflow: 'visible' }}>
         <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: PATHS[def.id] }} />
+        {holiday && HOLIDAY[def.id] && <g dangerouslySetInnerHTML={{ __html: HOLIDAY[def.id] }} />}
       </svg>
     </span>
   )

@@ -187,6 +187,14 @@ export const BRIDE_THEME = {
   bodyFont: "'Nunito Sans', sans-serif",
 }
 
+// What a NEW guest-of-honor game starts with: the Cozy Christmas look (for the
+// holiday-card season). Existing games keep their saved colors; BRIDE_THEME
+// stays the fallback for any keys an older game never saved.
+export const GUEST_OF_HONOR_NEW_THEME = {
+  ...BRIDE_THEME,
+  ...THEME_PRESETS.find(p => p.id === 'christmas').theme,
+}
+
 export const EDITIONS = {
   posted: {
     id: 'posted',
@@ -209,6 +217,7 @@ export const EDITIONS = {
     emoji: '🎉',
     blurb: "A guest of honor fills in a survey, and everyone guesses their answers.",
     defaultTheme: BRIDE_THEME,
+    newGameTheme: GUEST_OF_HONOR_NEW_THEME,
     sampleQuestions: BRIDE_SAMPLE_QUESTIONS,
     hasSurvey: true,
   },
@@ -228,6 +237,23 @@ export const EDITIONS = {
 // Resolve an edition config, defaulting to the original 'posted' game.
 export function getEditionConfig(edition) {
   return EDITIONS[edition] || EDITIONS.posted
+}
+
+// Holiday outfits on the characters: on when the host picks them, or
+// automatically for games using the Cozy Christmas colors (unless turned off).
+export function isHolidayTheme(theme) {
+  if (theme?.avatarStyle === 'holiday') return true
+  if (theme?.avatarStyle === 'classic') return false
+  return (theme?.accentColor || '').toLowerCase() === '#b8383b' && (theme?.primaryColor || '').toLowerCase() === '#2f5d46'
+}
+
+// Bonus questions are worth extra points (default 2); everything else is 1.
+export const BONUS_POINT_OPTIONS = [2, 3, 5]
+export function questionPoints(q) {
+  return q?.bonus ? (Number(q.points) || 2) : 1
+}
+export function totalPoints(questions) {
+  return (questions || []).reduce((sum, q) => sum + questionPoints(q), 0)
 }
 
 // Merge a game's saved theme (partial) over the defaults so older games
